@@ -19,6 +19,9 @@ Commands:
 
 Boards: s3-n16r8 (default), c5-n16r8";
 
+/// Commands run from the workspace root, wherever `cargo xtask` was called.
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+
 /// Loads the linker installed by espup, when its environment file exists.
 const WITH_ESP_ENV: &str = r#"[ -f "$HOME/export-esp.sh" ] && . "$HOME/export-esp.sh"; exec "$@""#;
 
@@ -84,6 +87,7 @@ impl Board {
 fn run(program: &str, args: &[&str]) -> Result {
     let status = Command::new(program)
         .args(args)
+        .current_dir(ROOT)
         .status()
         .map_err(|error| format!("cannot run `{program}`: {error}"))?;
     if status.success() {
