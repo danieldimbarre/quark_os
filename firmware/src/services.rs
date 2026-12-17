@@ -4,6 +4,7 @@ mod access_point;
 mod espnow;
 mod monitor;
 mod station;
+mod tcp;
 
 use core::{fmt::Write as _, time::Duration};
 
@@ -13,6 +14,7 @@ use log::{error, warn};
 use quark_bsp::{Board, Serial, SettingsFlash};
 use quark_core::{
     console::{Command, CommandError, MAX_LINE},
+    net::{PortsError, TcpFailure},
     radio::{Busy, Radio},
     settings::{Key, NumberKey, Settings, SettingsError, TextKey, TextValue},
     station::ConnectFailure,
@@ -42,6 +44,10 @@ pub enum Failure {
     #[error("there is no link, send `espnow start` first")]
     NoLink,
     #[error(transparent)]
+    Tcp(#[from] TcpFailure),
+    #[error(transparent)]
+    Ports(#[from] PortsError),
+    #[error(transparent)]
     Busy(#[from] Busy),
     #[error("{0} is not set, use `set`")]
     NotSet(&'static str),
@@ -63,6 +69,7 @@ pub struct Services {
     access_point: access_point::AccessPoint,
     monitor: monitor::Monitor,
     link: espnow::EspNow,
+    tcp: tcp::Tcp,
 }
 
 /// Time since start-up, as the state machines of `quark-core` count it.
@@ -90,6 +97,7 @@ impl Services {
             access_point: access_point::AccessPoint::default(),
             monitor: monitor::Monitor::default(),
             link: espnow::EspNow::default(),
+            tcp: tcp::Tcp::default(),
         }
     }
 
@@ -99,6 +107,7 @@ impl Services {
         self.tick_access_point().await;
         self.tick_monitor(serial);
         self.tick_link();
+        self.tick_tcp().await;
     }
 
     /// Runs one command and writes its answer, without the closing line.
@@ -124,6 +133,14 @@ impl Services {
             Command::EspNowStop => self.stop_link()?,
             Command::EspNowStatus => self.describe_link(serial),
             Command::EspNowSend(text) => self.send_message(text).await?,
+            Command::TcpConnect { host, port, telnet } => {
+                self.tcp_connect(host, port, telnet).await?;
+            }
+            Command::TcpListen(port) => self.tcp_listen(port).await?,
+            Command::TcpClose => self.close_tcp()?,
+            Command::TcpStatus => self.describe_tcp(serial),
+            Command::TcpSend(text) => self.send_tcp(text).await?,
+            Command::TcpScan { host, ports } => self.scan_tcp(host, ports, serial).await?,
             Command::Settings => self.list_settings(serial).await?,
             Command::Set(key, value) => self.settings()?.set(key, value).await?,
             Command::Unset(key) => self.settings()?.unset(key).await?,

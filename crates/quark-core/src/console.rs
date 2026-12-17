@@ -7,6 +7,8 @@ use core::fmt::{self, Display, Formatter, Write as _};
 
 use heapless::Vec;
 
+use core::net::Ipv4Addr;
+
 use crate::{monitor::Channel, settings::Key};
 
 /// Longest command line, in bytes.
@@ -201,6 +203,30 @@ pub enum Command<'a> {
     EspNowStatus,
     /// Sends a text to that board: the rest of the line, spaces included.
     EspNowSend(&'a str),
+    /// Opens a connection to `host:port`. `telnet` also answers Telnet option negotiation.
+    TcpConnect {
+        /// The other side.
+        host: Ipv4Addr,
+        /// Its port.
+        port: u16,
+        /// Whether to answer Telnet option negotiation.
+        telnet: bool,
+    },
+    /// Waits for one client on a port.
+    TcpListen(u16),
+    /// Ends the connection.
+    TcpClose,
+    /// Shows it.
+    TcpStatus,
+    /// Sends a text over it: the rest of the line, spaces included.
+    TcpSend(&'a str),
+    /// The open ports of one host, out of the list or ranges named.
+    TcpScan {
+        /// The host to probe.
+        host: Ipv4Addr,
+        /// Ports and `low-high` ranges, comma-separated.
+        ports: &'a str,
+    },
     /// Shows every setting.
     Settings,
     /// Changes one setting. The value is the rest of the line, spaces included.
@@ -228,6 +254,12 @@ pub enum CommandError {
     /// The monitor takes a channel or `hop`.
     #[error("the channel is 1 to 13, or `hop`")]
     Channel,
+    /// The host must be an IPv4 address.
+    #[error("the host must be an IPv4 address, for example 192.168.1.10")]
+    Host,
+    /// The port is out of range.
+    #[error("the port is 1 to 65535")]
+    Port,
 }
 
 /// Splits the first word off `text`. The rest starts at the next word.
@@ -260,6 +292,16 @@ espnow start       link with the board of the settings, for 30 minutes
 espnow send <text> send it, encrypted
 espnow stop        end the link
 espnow status      peer and messages
+tcp connect <host> <port>
+                   open a connection, for 10 minutes
+telnet <host> <port>
+                   the same, answering Telnet negotiation
+tcp listen <port>  wait up to a minute for one client, then as above
+tcp send <text>    send it over the open connection
+tcp close          end it
+tcp status         peer and bytes moved
+tcp scan <host> <ports>
+                   open ports of one host, e.g. `22,100-102`
 settings           values kept across restarts
 set <key> <value>  change one of them
 unset <key>        bring one back to its default
@@ -269,6 +311,22 @@ reboot             restart the board";
     fn monitor(channel: &str, pcap: bool) -> Result<Self, CommandError> {
         let channel = Channel::parse(channel).ok_or(CommandError::Channel)?;
         Ok(Self::MonitorStart { channel, pcap })
+    }
+
+    fn host(text: &str) -> Result<Ipv4Addr, CommandError> {
+        text.parse().map_err(|_| CommandError::Host)
+    }
+
+    fn port(text: &str) -> Result<u16, CommandError> {
+        crate::net::parse_port(text).ok_or(CommandError::Port)
+    }
+
+    fn tcp_connect(host: &str, port: &str, telnet: bool) -> Result<Self, CommandError> {
+        Ok(Self::TcpConnect {
+            host: Self::host(host)?,
+            port: Self::port(port)?,
+            telnet,
+        })
     }
 
     /// Reads one line. A blank line is no command.
@@ -298,6 +356,12 @@ reboot             restart the board";
                 return Ok(Some(Self::EspNowSend(text)));
             }
         }
+        if first == "tcp" {
+            let (action, text) = word(rest);
+            if action == "send" && !text.is_empty() {
+                return Ok(Some(Self::TcpSend(text)));
+            }
+        }
 
         let mut words = Vec::<&str, MAX_WORDS>::new();
         for word in line.split_ascii_whitespace() {
@@ -321,6 +385,15 @@ reboot             restart the board";
             ["espnow", "start"] => Self::EspNowStart,
             ["espnow", "stop"] => Self::EspNowStop,
             ["espnow", "status"] => Self::EspNowStatus,
+            ["tcp", "connect", host, port] => Self::tcp_connect(host, port, false)?,
+            ["telnet", host, port] => Self::tcp_connect(host, port, true)?,
+            ["tcp", "listen", port] => Self::TcpListen(Self::port(port)?),
+            ["tcp", "close"] => Self::TcpClose,
+            ["tcp", "status"] => Self::TcpStatus,
+            ["tcp", "scan", host, ports] => Self::TcpScan {
+                host: Self::host(host)?,
+                ports,
+            },
             ["settings"] => Self::Settings,
             ["settings", "reset"] => Self::SettingsReset,
             ["unset", name] => Self::Unset(setting(name)?),
@@ -503,6 +576,48 @@ mod tests {
             Ok(Some(Command::EspNowStart))
         );
         assert_eq!(Command::parse(b"espnow send"), Err(CommandError::Unknown));
+        assert_eq!(
+            Command::parse(b"tcp connect 192.168.1.10 23"),
+            Ok(Some(Command::TcpConnect {
+                host: Ipv4Addr::new(192, 168, 1, 10),
+                port: 23,
+                telnet: false
+            }))
+        );
+        assert_eq!(
+            Command::parse(b"telnet 192.168.1.10 23"),
+            Ok(Some(Command::TcpConnect {
+                host: Ipv4Addr::new(192, 168, 1, 10),
+                port: 23,
+                telnet: true
+            }))
+        );
+        assert_eq!(
+            Command::parse(b"tcp connect not.an.ip 23"),
+            Err(CommandError::Host)
+        );
+        assert_eq!(
+            Command::parse(b"tcp connect 192.168.1.10 0"),
+            Err(CommandError::Port)
+        );
+        assert_eq!(
+            Command::parse(b"tcp listen 2323"),
+            Ok(Some(Command::TcpListen(2323)))
+        );
+        assert_eq!(Command::parse(b"tcp close"), Ok(Some(Command::TcpClose)));
+        assert_eq!(Command::parse(b"tcp status"), Ok(Some(Command::TcpStatus)));
+        assert_eq!(
+            Command::parse(b"tcp  send  hi  there "),
+            Ok(Some(Command::TcpSend("hi  there ")))
+        );
+        assert_eq!(Command::parse(b"tcp send"), Err(CommandError::Unknown));
+        assert_eq!(
+            Command::parse(b"tcp scan 10.0.0.1 22,100-102"),
+            Ok(Some(Command::TcpScan {
+                host: Ipv4Addr::new(10, 0, 0, 1),
+                ports: "22,100-102"
+            }))
+        );
         for line in [&b"set volume 1"[..], b"unset volume"] {
             assert_eq!(Command::parse(line), Err(CommandError::UnknownSetting));
         }

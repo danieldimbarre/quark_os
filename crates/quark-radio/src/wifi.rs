@@ -4,6 +4,7 @@ mod access_point;
 mod espnow;
 mod monitor;
 mod station;
+mod tcp;
 
 use embassy_net::{Runner, Stack, StackResources, StaticConfigV4};
 use esp_hal::{peripherals::WIFI, rng::Rng, time::Duration};
@@ -22,7 +23,7 @@ pub use station::Address;
 /// Most access points kept per scan. Bounds the RAM used in crowded places.
 pub const MAX_ACCESS_POINTS: usize = 32;
 
-/// Sockets the station side can have open. DHCP takes one.
+/// Sockets the station side can have open. DHCP takes one, the TCP connection another.
 const STATION_SOCKETS: usize = 3;
 /// Sockets the access point side can have open. The DHCP server takes one.
 const ACCESS_POINT_SOCKETS: usize = 2;
@@ -44,6 +45,7 @@ pub struct Wifi {
     dhcp: access_point::DhcpServer,
     monitor: monitor::Monitor,
     link: espnow::Link,
+    tcp: tcp::Tcp,
     station_mac: MacAddress,
     access_point_mac: MacAddress,
 }
@@ -105,6 +107,7 @@ impl Wifi {
             dhcp: access_point::DhcpServer::new(access_point),
             monitor: monitor::Monitor::new(capture_memory),
             link: espnow::Link::default(),
+            tcp: tcp::Tcp::new(station),
             station_mac,
             access_point_mac,
         };
