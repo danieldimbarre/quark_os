@@ -41,6 +41,19 @@ Each task is exercised from the serial console without resetting the board (see
 | 1.9 USB keyboard and Ducky scripts | C | todo |
 | 1.10 ESP-NOW link | A | todo |
 | 1.11 Light sleep | | todo |
+| 1.12 Modem sleep (Wi-Fi power save) | | todo |
+| 1.13 Deep sleep with timer wake | | todo |
+| 1.14 GPIO wake from sleep | | todo |
+| 1.15 CPU clock speed | | todo |
+| 1.16 Reset and wake reason | | todo |
+| 1.17 Chip info and eFuse | | todo |
+| 1.18 Hardware random number | | todo |
+| 1.19 Watchdog | | todo |
+| 1.20 Internal temperature sensor | | todo |
+| 1.21 Touch pads | | todo |
+| 1.22 ULP coprocessor in deep sleep | | todo |
+| 1.23 OTA update from flash partitions | | todo |
+| 1.24 Secure boot and flash encryption | | todo |
 
 **1.1 Serial console.** `help`, `info` and `wifi scan` over the port that already carries the log,
 also driven by `cargo xtask send`. The async halves of the USB Serial/JTAG driver are not `Send`,
@@ -88,6 +101,51 @@ after an explicit command. Not available on the ESP32-C5.
 
 **1.11 Light sleep.** Automatic sleep between radio events. The USB log keeps the chip awake, so this
 needs a setting that moves the log to UART0.
+
+**1.12 Modem sleep.** Wi-Fi power save while connected, set from the console. Measure the effect on
+the current draw before calling it done.
+
+**1.13 Deep sleep with timer wake.** `sleep deep <seconds>` on the console, then the chip wakes by
+timer and reboots. RAM is lost; only RTC memory and flash survive. The USB port drops while the chip
+sleeps, so the console is back only after the wake. Reports the wake reason through 1.16.
+
+**1.14 GPIO wake from sleep.** Wake from light or deep sleep on a pin. The pin is chosen with the
+user and checked against [hardware-limits.md](hardware-limits.md) first; do not pick a pin that
+strapping or USB uses.
+
+**1.15 CPU clock speed.** `set` the CPU frequency from the console, and report the current value in
+`info`. Lower clocks save power but slow the radio tasks, so keep the Wi-Fi scan usable at the
+lowest value.
+
+**1.16 Reset and wake reason.** `info` shows why the chip last started: power on, reset, deep sleep
+timer or GPIO. Used by 1.13 and 1.14 to tell a wake from a cold boot.
+
+**1.17 Chip info and eFuse.** `info` shows the chip revision, MAC addresses, flash and PSRAM size,
+read from the eFuses and the chip itself, not from constants in the code.
+
+**1.18 Hardware random number.** A console command prints random bytes from the hardware generator.
+It is the source for any later key or nonce; only use it where the radio is on, as the docs say.
+
+**1.19 Watchdog.** A task that is stuck or in a loop resets the board. Fed by the tasks that must
+keep running; a reset is logged with the reason from 1.16.
+
+**1.20 Internal temperature sensor.** `info` or a console command reports the chip temperature. It
+reads the die, not the room, so label it that way.
+
+**1.21 Touch pads.** Read the capacitive touch pads on the chosen pins from the console. Pins are
+checked against [hardware-limits.md](hardware-limits.md) first. Needed later for wake from 1.14.
+
+**1.22 ULP coprocessor in deep sleep.** A small program runs while the main core sleeps, reads a
+sensor or a pin and wakes the chip only when a condition holds. Its program is built from the source
+in the repository, not downloaded.
+
+**1.23 OTA update from flash partitions.** Write a new firmware to the inactive OTA slot over the
+console and boot it after a check. A failed image keeps the old slot. Needs a partition table change,
+so it is a separate commit.
+
+**1.24 Secure boot and flash encryption.** Signed firmware and encrypted flash. The eFuses are
+burned once and cannot be undone, so the keys and the step are agreed with the user before any
+board is touched. Stays `todo` until the user says so.
 
 ## Phase 2: ESP32-C5
 
