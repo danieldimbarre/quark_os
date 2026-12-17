@@ -174,6 +174,12 @@ pub enum Command<'a> {
     WifiDisconnect,
     /// Shows the connection.
     WifiStatus,
+    /// Starts the network of the board.
+    ApStart,
+    /// Stops it.
+    ApStop,
+    /// Shows it.
+    ApStatus,
     /// Shows every setting.
     Settings,
     /// Changes one setting. The value is the rest of the line, spaces included.
@@ -218,6 +224,9 @@ wifi scan          access points around
 wifi connect       join the network of the settings
 wifi disconnect    leave it and stop retrying
 wifi status        connection, address and signal
+wifi ap start      run a network of the board, for 30 minutes
+wifi ap stop       stop it
+wifi ap status     its name and clients
 settings           values kept across restarts
 set <key> <value>  change one of them
 unset <key>        bring one back to its default
@@ -254,6 +263,9 @@ reboot             restart the board";
             [Some("wifi"), Some("connect"), None, _] => Self::WifiConnect,
             [Some("wifi"), Some("disconnect"), None, _] => Self::WifiDisconnect,
             [Some("wifi"), Some("status"), None, _] => Self::WifiStatus,
+            [Some("wifi"), Some("ap"), Some("start"), None] => Self::ApStart,
+            [Some("wifi"), Some("ap"), Some("stop"), None] => Self::ApStop,
+            [Some("wifi"), Some("ap"), Some("status"), None] => Self::ApStatus,
             [Some("settings"), None, ..] => Self::Settings,
             [Some("settings"), Some("reset"), None, _] => Self::SettingsReset,
             [Some("unset"), Some(name), None, _] => Self::Unset(setting(name)?),
@@ -371,6 +383,12 @@ mod tests {
         assert_eq!(
             Command::parse(b"wifi status"),
             Ok(Some(Command::WifiStatus))
+        );
+        assert_eq!(Command::parse(b"wifi ap start"), Ok(Some(Command::ApStart)));
+        assert_eq!(Command::parse(b"wifi ap stop"), Ok(Some(Command::ApStop)));
+        assert_eq!(
+            Command::parse(b"wifi ap status"),
+            Ok(Some(Command::ApStatus))
         );
         assert_eq!(Command::parse(b"   "), Ok(None));
     }

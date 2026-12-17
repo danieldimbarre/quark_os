@@ -1,8 +1,9 @@
 //! Wi-Fi service.
 
+mod access_point;
 mod station;
 
-use embassy_net::{Runner, Stack, StackResources};
+use embassy_net::{Runner, Stack, StackResources, StaticConfigV4};
 use esp_hal::{peripherals::WIFI, rng::Rng, time::Duration};
 use esp_radio::wifi::{
     AuthenticationMethod, ControllerConfig, Interface, WifiController,
@@ -11,6 +12,7 @@ use esp_radio::wifi::{
 use quark_core::wifi::{AccessPoint, Bssid, Security, Ssid};
 use static_cell::StaticCell;
 
+pub use access_point::{ACCESS_POINT_ADDRESS, Lease, MAX_CLIENTS};
 pub use station::Address;
 
 /// Most access points kept per scan. Bounds the RAM used in crowded places.
@@ -18,6 +20,10 @@ pub const MAX_ACCESS_POINTS: usize = 32;
 
 /// Sockets the station side can have open. DHCP takes one.
 const STATION_SOCKETS: usize = 3;
+/// Sockets the access point side can have open. The DHCP server takes one.
+const ACCESS_POINT_SOCKETS: usize = 2;
+/// Networks the radio can run at once: joined to one, or running its own.
+pub const NETWORKS: usize = 2;
 
 /// Result of a scan, strongest signal first.
 pub type ScanResults = heapless::Vec<AccessPoint, MAX_ACCESS_POINTS>;
@@ -31,6 +37,9 @@ pub struct WifiError(#[from] esp_radio::wifi::WifiError);
 pub struct Wifi {
     controller: WifiController<'static>,
     station: Stack<'static>,
+    dhcp: access_point::DhcpServer,
+    station_mac: Bssid,
+    access_point_mac: Bssid,
 }
 
 /// Moves packets between the radio and a network stack. Run each one in its own task.
@@ -49,23 +58,58 @@ impl Wifi {
     /// # Errors
     ///
     /// Fails when the driver cannot allocate its buffers.
-    pub fn new(peripheral: WIFI<'static>) -> Result<(Self, NetRunner), WifiError> {
+    pub fn new(peripheral: WIFI<'static>) -> Result<(Self, [NetRunner; NETWORKS]), WifiError> {
         static STATION: StaticCell<StackResources<STATION_SOCKETS>> = StaticCell::new();
+        static ACCESS_POINT: StaticCell<StackResources<ACCESS_POINT_SOCKETS>> = StaticCell::new();
 
         let controller = WifiController::new(peripheral, ControllerConfig::default())?;
         let random = Rng::new();
-        let seed = u64::from(random.random()) << 32 | u64::from(random.random());
-        let (station, runner) = embassy_net::new(
-            Interface::station(),
+        // The driver hands out each interface once, and panics on a second request.
+        let station_interface = Interface::station();
+        let access_point_interface = Interface::access_point();
+        let station_mac = Bssid(station_interface.mac_address());
+        let access_point_mac = Bssid(access_point_interface.mac_address());
+
+        let seed = || u64::from(random.random()) << 32 | u64::from(random.random());
+        let (station, station_runner) = embassy_net::new(
+            station_interface,
             embassy_net::Config::dhcpv4(Default::default()),
             STATION.init(StackResources::new()),
-            seed,
+            seed(),
+        );
+        // No gateway: the board routes nothing.
+        let address = StaticConfigV4 {
+            address: access_point::address(),
+            gateway: None,
+            dns_servers: Default::default(),
+        };
+        let (access_point, access_point_runner) = embassy_net::new(
+            access_point_interface,
+            embassy_net::Config::ipv4_static(address),
+            ACCESS_POINT.init(StackResources::new()),
+            seed(),
         );
         let wifi = Self {
             controller,
             station,
+            dhcp: access_point::DhcpServer::new(access_point),
+            station_mac,
+            access_point_mac,
         };
-        Ok((wifi, NetRunner(runner)))
+        let runners = [NetRunner(station_runner), NetRunner(access_point_runner)];
+        Ok((wifi, runners))
+    }
+
+    /// Address of the station interface, which other boards use to reach this one.
+    #[must_use]
+    pub const fn station_mac(&self) -> Bssid {
+        self.station_mac
+    }
+
+    /// Address of the access point interface.
+    #[must_use]
+    pub const fn access_point_mac(&self) -> Bssid {
+        self.access_point_mac
     }
 
     /// Scans every channel once, listening `dwell_ms` on each, and returns the strongest access

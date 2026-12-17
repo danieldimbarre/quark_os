@@ -26,6 +26,8 @@ type Stored = Vec<u8, MAX_TEXT>;
 pub enum NumberKey {
     /// Time a Wi-Fi scan listens on each channel, in milliseconds.
     WifiDwellMs,
+    /// Channel of the network the board runs.
+    ApChannel,
 }
 
 impl NumberKey {
@@ -35,6 +37,7 @@ impl NumberKey {
         match self {
             // As in ESP-IDF. The 20 ms default of `esp-radio` can miss access points.
             Self::WifiDwellMs => 120,
+            Self::ApChannel => 1,
         }
     }
 
@@ -44,6 +47,8 @@ impl NumberKey {
         match self {
             // Above 1500 ms a scan can drop an ongoing connection.
             Self::WifiDwellMs => 20..=1500,
+            // Allowed in every country.
+            Self::ApChannel => 1..=11,
         }
     }
 }
@@ -55,6 +60,10 @@ pub enum TextKey {
     WifiSsid,
     /// Password of that network. Not set for an open one.
     WifiPassword,
+    /// Name of the network the board runs. Not set for one made from its address.
+    ApSsid,
+    /// Password of the network the board runs. Required: it is never open.
+    ApPassword,
 }
 
 impl TextKey {
@@ -62,9 +71,9 @@ impl TextKey {
     #[must_use]
     pub const fn length(self) -> RangeInclusive<usize> {
         match self {
-            Self::WifiSsid => 1..=32,
+            Self::WifiSsid | Self::ApSsid => 1..=32,
             // WPA2 and WPA3 passphrases.
-            Self::WifiPassword => 8..=63,
+            Self::WifiPassword | Self::ApPassword => 8..=63,
         }
     }
 }
@@ -84,6 +93,9 @@ impl Key {
         Self::Number(NumberKey::WifiDwellMs),
         Self::Text(TextKey::WifiSsid),
         Self::Text(TextKey::WifiPassword),
+        Self::Text(TextKey::ApSsid),
+        Self::Text(TextKey::ApPassword),
+        Self::Number(NumberKey::ApChannel),
     ];
 
     /// Name typed on the console.
@@ -93,6 +105,9 @@ impl Key {
             Self::Number(NumberKey::WifiDwellMs) => "wifi.dwell_ms",
             Self::Text(TextKey::WifiSsid) => "wifi.ssid",
             Self::Text(TextKey::WifiPassword) => "wifi.password",
+            Self::Text(TextKey::ApSsid) => "ap.ssid",
+            Self::Text(TextKey::ApPassword) => "ap.password",
+            Self::Number(NumberKey::ApChannel) => "ap.channel",
         }
     }
 
@@ -105,7 +120,10 @@ impl Key {
     /// Whether the value must never be shown.
     #[must_use]
     pub const fn is_secret(self) -> bool {
-        matches!(self, Self::Text(TextKey::WifiPassword))
+        matches!(
+            self,
+            Self::Text(TextKey::WifiPassword | TextKey::ApPassword)
+        )
     }
 
     /// Identifier in flash. Never reuse one for another setting.
@@ -114,6 +132,9 @@ impl Key {
             Self::Number(NumberKey::WifiDwellMs) => 1,
             Self::Text(TextKey::WifiSsid) => 2,
             Self::Text(TextKey::WifiPassword) => 3,
+            Self::Text(TextKey::ApSsid) => 4,
+            Self::Text(TextKey::ApPassword) => 5,
+            Self::Number(NumberKey::ApChannel) => 6,
         }
     }
 }

@@ -5,6 +5,8 @@
 pub enum Mode {
     /// Joined, or trying to join, a network.
     Station,
+    /// Running a network of its own.
+    AccessPoint,
 }
 
 impl Mode {
@@ -13,6 +15,7 @@ impl Mode {
     pub const fn stop_command(self) -> &'static str {
         match self {
             Self::Station => "wifi disconnect",
+            Self::AccessPoint => "wifi ap stop",
         }
     }
 }
@@ -65,6 +68,38 @@ impl Radio {
     pub fn may_scan(&self) -> Result<(), Busy> {
         match self.mode {
             None | Some(Mode::Station) => Ok(()),
+            Some(holder) => Err(Busy(holder)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::string::ToString;
+
+    use super::*;
+
+    #[test]
+    fn one_mode_holds_the_radio_until_it_releases_it() {
+        let mut radio = Radio::default();
+        assert_eq!(radio.claim(Mode::Station), Ok(()));
+        assert_eq!(radio.claim(Mode::Station), Ok(()));
+        assert_eq!(radio.may_scan(), Ok(()));
+        assert_eq!(radio.claim(Mode::AccessPoint), Err(Busy(Mode::Station)));
+        radio.release(Mode::AccessPoint);
+        assert_eq!(radio.mode(), Some(Mode::Station));
+        radio.release(Mode::Station);
+        assert_eq!(radio.claim(Mode::AccessPoint), Ok(()));
+        assert_eq!(radio.may_scan(), Err(Busy(Mode::AccessPoint)));
+    }
+
+    #[test]
+    fn says_how_to_free_the_radio() {
+        assert_eq!(
+            Busy(Mode::AccessPoint).to_string(),
+            "the radio is in use, send `wifi ap stop` first"
+        );
     }
 }

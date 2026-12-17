@@ -16,7 +16,7 @@ use crate::services::{Failure, Services};
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Moves the packets of one network stack.
-#[embassy_executor::task]
+#[embassy_executor::task(pool_size = quark_radio::wifi::NETWORKS)]
 pub async fn network(runner: NetRunner) {
     runner.run().await;
 }

@@ -24,10 +24,12 @@ async fn main(spawner: Spawner) {
     boot_report::log(&board);
 
     let wifi = match Wifi::new(board.wifi) {
-        Ok((wifi, runner)) => {
-            match tasks::network(runner) {
-                Ok(task) => spawner.spawn(task),
-                Err(error) => log::error!("network task not started: {error}"),
+        Ok((wifi, runners)) => {
+            for runner in runners {
+                match tasks::network(runner) {
+                    Ok(task) => spawner.spawn(task),
+                    Err(error) => log::error!("network task not started: {error}"),
+                }
             }
             Some(wifi)
         }

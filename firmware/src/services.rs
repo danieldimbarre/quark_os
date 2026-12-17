@@ -1,5 +1,6 @@
 //! What the console commands do. Each radio feature has its own module under `services/`.
 
+mod access_point;
 mod station;
 
 use core::{fmt::Write as _, time::Duration};
@@ -51,6 +52,7 @@ pub struct Services {
     psram_bytes: usize,
     radio: Radio,
     station: station::Station,
+    access_point: access_point::AccessPoint,
 }
 
 /// Time since start-up, as the state machines of `quark-core` count it.
@@ -75,12 +77,14 @@ impl Services {
             psram_bytes,
             radio: Radio::default(),
             station: station::Station::default(),
+            access_point: access_point::AccessPoint::default(),
         }
     }
 
     /// Work that runs between commands.
     pub async fn tick(&mut self) {
         self.tick_station().await;
+        self.tick_access_point().await;
     }
 
     /// Runs one command and writes its answer, without the closing line.
@@ -93,6 +97,9 @@ impl Services {
             Command::WifiConnect => self.connect(serial).await?,
             Command::WifiDisconnect => self.disconnect().await?,
             Command::WifiStatus => self.status(serial).await?,
+            Command::ApStart => self.start_access_point(serial).await?,
+            Command::ApStop => self.stop_access_point()?,
+            Command::ApStatus => self.describe_access_point(serial),
             Command::Settings => self.list_settings(serial).await?,
             Command::Set(key, value) => self.settings()?.set(key, value).await?,
             Command::Unset(key) => self.settings()?.unset(key).await?,
@@ -144,6 +151,9 @@ impl Services {
         );
         _ = writeln!(serial, "heap: {} bytes free", esp_alloc::HEAP.free());
         _ = writeln!(serial, "psram: {} bytes", self.psram_bytes);
+        if let Some(wifi) = self.wifi.as_ref() {
+            _ = writeln!(serial, "mac: {}", wifi.station_mac());
+        }
         _ = writeln!(serial, "uptime: {} s", Instant::now().as_secs());
     }
 
