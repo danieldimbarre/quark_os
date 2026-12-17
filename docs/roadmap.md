@@ -254,3 +254,10 @@ Revisit one only if the user asks for it and the radio rules are settled for it.
 2026-12-17 ("implemente... os ataques wifi do Bruce e o TentacleOS"); declined again for the same
 reasons, since nothing in that request named a rule change or a single, bounded target. The same
 holds for TentacleOS's own version of these.
+
+Asked again the same day, on the ground that it is lab-only and affects no one: still declined. A
+flood or a spoofed beacon/portal is broadcast, not aimed at one device; "lab-only" is not something
+the radio enforces; a wall or a floor does not stop it from reaching a neighbour's phone or router.
+The detector built in 1.6 is the lab-safe half of this: it needs attack traffic to test against, but
+that traffic can come from a tool outside this firmware, or from a capture replayed into it, without
+QuarkOS itself carrying a transmitter for it.
