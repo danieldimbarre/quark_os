@@ -1,0 +1,14 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --monitor --chip esp32s3 --flash-size 16mb --partition-table partitions/16mb.csv"
+rustflags = ["-C", "link-arg=-nostartfiles"]
+
+[target.riscv32imac-unknown-none-elf]
+runner = "espflash flash --monitor --chip esp32c5 --flash-size 16mb --partition-table partitions/16mb.csv"
+rustflags = ["-C", "force-frame-pointers"]
+
+[env]
+# Log filter, applied at build time.
+ESP_LOG = "info"

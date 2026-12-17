@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "firmware"]
 # Plain `cargo build` / `cargo test` only touch what runs on the host.
 default-members = ["crates/quark-core"]
 
