@@ -10,9 +10,16 @@
 
 mod system;
 
+#[cfg(all(feature = "board-s3-n16r8", feature = "board-c5-n16r8"))]
+compile_error!("select exactly one `board-*` feature");
+
 cfg_select! {
     feature = "board-s3-n16r8" => {
         #[path = "boards/s3_n16r8.rs"]
+        mod board;
+    }
+    feature = "board-c5-n16r8" => {
+        #[path = "boards/c5_n16r8.rs"]
         mod board;
     }
     _ => {

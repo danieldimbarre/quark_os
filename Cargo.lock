@@ -785,6 +785,7 @@ checksum = "42cdf84a2235074b9a03b9effd92d86f71cd6585991d96694f6f2b6f937a6d0b"
 dependencies = [
  "document-features",
  "esp-metadata-generated",
+ "esp32c5",
  "esp32s3",
 ]
 

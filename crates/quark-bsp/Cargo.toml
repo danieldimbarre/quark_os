@@ -15,6 +15,7 @@ bench = false
 [features]
 # Exactly one board must be selected.
 board-s3-n16r8 = ["esp-alloc/esp32s3", "esp-bootloader-esp-idf/esp32s3", "esp-hal/esp32s3", "esp-log/esp32s3", "esp-rtos/esp32s3"]
+board-c5-n16r8 = ["esp-alloc/esp32c5", "esp-bootloader-esp-idf/esp32c5", "esp-hal/esp32c5", "esp-log/esp32c5", "esp-rtos/esp32c5"]
 
 [dependencies]
 quark-core.workspace = true
