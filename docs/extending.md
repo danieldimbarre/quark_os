@@ -31,6 +31,9 @@ Add a variant to `Key` in [quark-core/src/settings.rs](../crates/quark-core/src/
 name, default, accepted range and a flash identifier that was never used, then read it where it takes
 effect. The console lists and changes it without further work.
 
+Keep all stored values far below the 16 KiB of the `nvs` partition: a store that reports itself full is
+taken as damaged and erased.
+
 ## Add a driver for an external chip
 
 Not before phase 3 of the [roadmap](roadmap.md).
