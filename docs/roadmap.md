@@ -75,8 +75,8 @@ values.
 **1.3 Wi-Fi connection.** `wifi connect`, `wifi disconnect` and `wifi status`, with DHCP through
 `embassy-net`. The network is the settings `wifi.ssid` and `wifi.password`; type the password with
 `cargo xtask secret wifi.password`. Retries wait 1 s, doubling up to 60 s, and stop after three
-rejections in a row. The console waits during an attempt, up to 18 s, and `wifi connect` up to 10 s more for the address. The flash is not encrypted:
-stored credentials can be read from it. Checked on the board, with a network that does not exist:
+rejections in a row. The console waits during an attempt, up to 18 s, and `wifi connect` up to 10 s
+more for the address. The flash is not encrypted: stored credentials can be read from it. Checked on the board, with a network that does not exist:
 errors, retries and `wifi disconnect`. Not yet: joining a real network, its address and a wrong
 password.
 
