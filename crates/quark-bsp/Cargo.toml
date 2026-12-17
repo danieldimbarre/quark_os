@@ -1,0 +1,29 @@
+[package]
+name = "quark-bsp"
+description = "Board support: the only crate that knows pins, peripherals and memory regions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+bench = false
+
+[features]
+# Exactly one board must be selected.
+board-s3-n16r8 = ["esp-alloc/esp32s3", "esp-bootloader-esp-idf/esp32s3", "esp-hal/esp32s3", "esp-log/esp32s3", "esp-rtos/esp32s3"]
+
+[dependencies]
+quark-core.workspace = true
+
+esp-alloc.workspace = true
+esp-bootloader-esp-idf.workspace = true
+esp-hal.workspace = true
+esp-log.workspace = true
+esp-rtos.workspace = true
+
+[lints]
+workspace = true
