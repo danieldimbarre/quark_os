@@ -1,6 +1,7 @@
 //! What the console commands do. Each radio feature has its own module under `services/`.
 
 mod access_point;
+mod monitor;
 mod station;
 
 use core::{fmt::Write as _, time::Duration};
@@ -16,7 +17,7 @@ use quark_core::{
     station::ConnectFailure,
     text::Escaped,
 };
-use quark_radio::wifi::{Wifi, WifiError};
+use quark_radio::wifi::{MonitorError, Wifi, WifiError};
 
 /// Why a command did not work. Shown after `error: `.
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +34,8 @@ pub enum Failure {
     NoSettings,
     #[error(transparent)]
     Settings(#[from] SettingsError),
+    #[error(transparent)]
+    Monitor(#[from] MonitorError),
     #[error(transparent)]
     Busy(#[from] Busy),
     #[error("{0} is not set, use `set`")]
@@ -53,6 +56,7 @@ pub struct Services {
     radio: Radio,
     station: station::Station,
     access_point: access_point::AccessPoint,
+    monitor: monitor::Monitor,
 }
 
 /// Time since start-up, as the state machines of `quark-core` count it.
@@ -78,6 +82,7 @@ impl Services {
             radio: Radio::default(),
             station: station::Station::default(),
             access_point: access_point::AccessPoint::default(),
+            monitor: monitor::Monitor::default(),
         }
     }
 
@@ -85,6 +90,7 @@ impl Services {
     pub async fn tick(&mut self) {
         self.tick_station().await;
         self.tick_access_point().await;
+        self.tick_monitor();
     }
 
     /// Runs one command and writes its answer, without the closing line.
@@ -100,6 +106,12 @@ impl Services {
             Command::ApStart => self.start_access_point(serial).await?,
             Command::ApStop => self.stop_access_point()?,
             Command::ApStatus => self.describe_access_point(serial),
+            Command::MonitorStart(channel) => self.start_monitor(channel)?,
+            Command::MonitorStop => {
+                self.stop_monitor()?;
+                self.describe_monitor(serial);
+            }
+            Command::MonitorStatus => self.describe_monitor(serial),
             Command::Settings => self.list_settings(serial).await?,
             Command::Set(key, value) => self.settings()?.set(key, value).await?,
             Command::Unset(key) => self.settings()?.unset(key).await?,

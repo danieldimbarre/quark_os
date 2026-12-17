@@ -7,6 +7,8 @@ pub enum Mode {
     Station,
     /// Running a network of its own.
     AccessPoint,
+    /// Listening to every frame.
+    Monitor,
 }
 
 impl Mode {
@@ -16,6 +18,7 @@ impl Mode {
         match self {
             Self::Station => "wifi disconnect",
             Self::AccessPoint => "wifi ap stop",
+            Self::Monitor => "wifi monitor stop",
         }
     }
 }

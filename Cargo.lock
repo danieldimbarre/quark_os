@@ -1678,6 +1678,7 @@ dependencies = [
 name = "quark-radio"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
  "edge-dhcp",
  "embassy-net",
  "embassy-time",

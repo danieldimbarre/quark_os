@@ -8,6 +8,7 @@
 
 #![no_std]
 
+mod memory;
 mod serial;
 mod storage;
 mod system;
@@ -30,5 +31,6 @@ cfg_select! {
 }
 
 pub use board::{Board, FreePins};
+pub use memory::PsramArena;
 pub use serial::Serial;
 pub use storage::{SettingsFlash, StorageError, settings_flash};

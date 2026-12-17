@@ -17,7 +17,7 @@ use esp_hal::{
 };
 use quark_core::limits::{self, ModuleLimits};
 
-use crate::{serial, serial::Serial, system};
+use crate::{memory::PsramArena, serial, serial::Serial, system};
 
 /// Peripherals the firmware may use on this board.
 pub struct Board {
@@ -27,8 +27,8 @@ pub struct Board {
     pub flash: FLASH<'static>,
     /// Wi-Fi radio. Shares the antenna with Bluetooth.
     pub wifi: WIFI<'static>,
-    /// Mapped external RAM, not part of the heap.
-    pub psram: Psram,
+    /// External RAM, not part of the heap.
+    pub psram: PsramArena,
     /// GPIOs that are safe to wire.
     pub pins: FreePins,
 }
@@ -65,7 +65,7 @@ impl Board {
             serial,
             flash: p.FLASH,
             wifi: p.WIFI,
-            psram,
+            psram: PsramArena::new(psram),
             pins: FreePins {
                 gpio0: p.GPIO0,
                 gpio1: p.GPIO1,

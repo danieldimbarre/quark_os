@@ -12,18 +12,23 @@ mod tasks;
 use embassy_executor::Spawner;
 use esp_backtrace as _;
 use quark_bsp::Board;
+use quark_core::limits::KIB;
 use quark_radio::wifi::Wifi;
 
 use crate::services::Services;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
+/// External RAM for the frames the packet monitor has not read yet.
+const CAPTURE_BYTES: usize = 256 * KIB;
+
 #[esp_hal::main]
 async fn main(spawner: Spawner) {
-    let board = Board::init();
+    let mut board = Board::init();
     boot_report::log(&board);
 
-    let wifi = match Wifi::new(board.wifi) {
+    let capture_memory = board.psram.take(CAPTURE_BYTES);
+    let wifi = match Wifi::new(board.wifi, capture_memory) {
         Ok((wifi, runners)) => {
             for runner in runners {
                 match tasks::network(runner) {

@@ -1,6 +1,7 @@
 //! Wi-Fi service.
 
 mod access_point;
+mod monitor;
 mod station;
 
 use embassy_net::{Runner, Stack, StackResources, StaticConfigV4};
@@ -13,6 +14,7 @@ use quark_core::wifi::{AccessPoint, Bssid, Security, Ssid};
 use static_cell::StaticCell;
 
 pub use access_point::{ACCESS_POINT_ADDRESS, Lease, MAX_CLIENTS};
+pub use monitor::MonitorError;
 pub use station::Address;
 
 /// Most access points kept per scan. Bounds the RAM used in crowded places.
@@ -38,6 +40,7 @@ pub struct Wifi {
     controller: WifiController<'static>,
     station: Stack<'static>,
     dhcp: access_point::DhcpServer,
+    monitor: monitor::Monitor,
     station_mac: Bssid,
     access_point_mac: Bssid,
 }
@@ -54,11 +57,15 @@ impl NetRunner {
 
 impl Wifi {
     /// Powers the radio on in station mode. Call once: the network stacks live in statics.
+    /// `capture_memory` holds the frames the monitor has not read yet.
     ///
     /// # Errors
     ///
     /// Fails when the driver cannot allocate its buffers.
-    pub fn new(peripheral: WIFI<'static>) -> Result<(Self, [NetRunner; NETWORKS]), WifiError> {
+    pub fn new(
+        peripheral: WIFI<'static>,
+        capture_memory: Option<&'static mut [u8]>,
+    ) -> Result<(Self, [NetRunner; NETWORKS]), WifiError> {
         static STATION: StaticCell<StackResources<STATION_SOCKETS>> = StaticCell::new();
         static ACCESS_POINT: StaticCell<StackResources<ACCESS_POINT_SOCKETS>> = StaticCell::new();
 
@@ -93,6 +100,7 @@ impl Wifi {
             controller,
             station,
             dhcp: access_point::DhcpServer::new(access_point),
+            monitor: monitor::Monitor::new(capture_memory),
             station_mac,
             access_point_mac,
         };

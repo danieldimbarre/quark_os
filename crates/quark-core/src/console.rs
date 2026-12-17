@@ -7,10 +7,12 @@ use core::fmt::{self, Display, Formatter, Write as _};
 
 use heapless::Vec;
 
-use crate::settings::Key;
+use crate::{monitor::Channel, settings::Key};
 
 /// Longest command line, in bytes.
 pub const MAX_LINE: usize = 128;
+/// Most words of a command.
+const MAX_WORDS: usize = 5;
 /// Last line of the answer to a command that worked.
 pub const OK: &str = "ok";
 /// Start of the last line of the answer to a command that failed.
@@ -180,6 +182,12 @@ pub enum Command<'a> {
     ApStop,
     /// Shows it.
     ApStatus,
+    /// Starts counting the frames of a channel.
+    MonitorStart(Channel),
+    /// Stops it.
+    MonitorStop,
+    /// Shows the counters.
+    MonitorStatus,
     /// Shows every setting.
     Settings,
     /// Changes one setting. The value is the rest of the line, spaces included.
@@ -204,6 +212,9 @@ pub enum CommandError {
     /// No setting has this name.
     #[error("no such setting, try `settings`")]
     UnknownSetting,
+    /// The monitor takes a channel or `hop`.
+    #[error("the channel is 1 to 13, or `hop`")]
+    Channel,
 }
 
 /// Splits the first word off `text`. The rest starts at the next word.
@@ -227,6 +238,11 @@ wifi status        connection, address and signal
 wifi ap start      run a network of the board, for 30 minutes
 wifi ap stop       stop it
 wifi ap status     its name and clients
+wifi monitor start <channel|hop>
+                   count the frames in the air, for 10 minutes
+wifi monitor stop  stop and show the counters
+wifi monitor status
+                   counters so far
 settings           values kept across restarts
 set <key> <value>  change one of them
 unset <key>        bring one back to its default
@@ -253,23 +269,30 @@ reboot             restart the board";
             };
         }
 
-        let mut words = line.split_ascii_whitespace();
-        let words = [(); 4].map(|()| words.next());
-        let command = match words {
-            [None, ..] => return Ok(None),
-            [Some("help"), None, ..] => Self::Help,
-            [Some("info"), None, ..] => Self::Info,
-            [Some("wifi"), Some("scan"), None, _] => Self::WifiScan,
-            [Some("wifi"), Some("connect"), None, _] => Self::WifiConnect,
-            [Some("wifi"), Some("disconnect"), None, _] => Self::WifiDisconnect,
-            [Some("wifi"), Some("status"), None, _] => Self::WifiStatus,
-            [Some("wifi"), Some("ap"), Some("start"), None] => Self::ApStart,
-            [Some("wifi"), Some("ap"), Some("stop"), None] => Self::ApStop,
-            [Some("wifi"), Some("ap"), Some("status"), None] => Self::ApStatus,
-            [Some("settings"), None, ..] => Self::Settings,
-            [Some("settings"), Some("reset"), None, _] => Self::SettingsReset,
-            [Some("unset"), Some(name), None, _] => Self::Unset(setting(name)?),
-            [Some("reboot"), None, ..] => Self::Reboot,
+        let mut words = Vec::<&str, MAX_WORDS>::new();
+        for word in line.split_ascii_whitespace() {
+            words.push(word).map_err(|_| CommandError::Unknown)?;
+        }
+        let command = match words.as_slice() {
+            [] => return Ok(None),
+            ["help"] => Self::Help,
+            ["info"] => Self::Info,
+            ["wifi", "scan"] => Self::WifiScan,
+            ["wifi", "connect"] => Self::WifiConnect,
+            ["wifi", "disconnect"] => Self::WifiDisconnect,
+            ["wifi", "status"] => Self::WifiStatus,
+            ["wifi", "ap", "start"] => Self::ApStart,
+            ["wifi", "ap", "stop"] => Self::ApStop,
+            ["wifi", "ap", "status"] => Self::ApStatus,
+            ["wifi", "monitor", "start", channel] => {
+                Self::MonitorStart(Channel::parse(channel).ok_or(CommandError::Channel)?)
+            }
+            ["wifi", "monitor", "stop"] => Self::MonitorStop,
+            ["wifi", "monitor", "status"] => Self::MonitorStatus,
+            ["settings"] => Self::Settings,
+            ["settings", "reset"] => Self::SettingsReset,
+            ["unset", name] => Self::Unset(setting(name)?),
+            ["reboot"] => Self::Reboot,
             _ => return Err(CommandError::Unknown),
         };
         Ok(Some(command))
@@ -389,6 +412,22 @@ mod tests {
         assert_eq!(
             Command::parse(b"wifi ap status"),
             Ok(Some(Command::ApStatus))
+        );
+        assert_eq!(
+            Command::parse(b"wifi monitor start hop"),
+            Ok(Some(Command::MonitorStart(Channel::Hop)))
+        );
+        assert_eq!(
+            Command::parse(b"wifi monitor start 6"),
+            Ok(Some(Command::MonitorStart(Channel::Fixed(6))))
+        );
+        assert_eq!(
+            Command::parse(b"wifi monitor start 40"),
+            Err(CommandError::Channel)
+        );
+        assert_eq!(
+            Command::parse(b"wifi monitor stop"),
+            Ok(Some(Command::MonitorStop))
         );
         assert_eq!(Command::parse(b"   "), Ok(None));
     }

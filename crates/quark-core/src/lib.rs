@@ -5,8 +5,11 @@
 
 #![no_std]
 
+pub mod capture;
 pub mod console;
+pub mod frame;
 pub mod limits;
+pub mod monitor;
 pub mod radio;
 pub mod settings;
 pub mod station;
