@@ -61,6 +61,12 @@ time and panics on a second request, so the service creates them once and keeps 
 **Talking between tasks.** Use `embassy_sync` channels or signals created in `firmware` and passed as
 arguments. No global mutable state.
 
+**One command dispatcher, two writers.** `Services::run` writes a command's answer to
+`&mut dyn core::fmt::Write`, not to the concrete `Serial`, so the exact same dispatch and formatting
+code answers a command typed at the console and one received over the ESP-NOW link (1.30), the
+second into a bounded `heapless::String`. A trait object, not a generic, keeps that one copy of the
+dispatcher in flash instead of one per writer type.
+
 **Boards are chosen at build time.** A Cargo feature (`board-*`) picks one file of `quark-bsp`, which
 exports `Board` and `FreePins`. Code outside `quark-bsp` never checks which chip it runs on.
 

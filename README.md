@@ -16,7 +16,8 @@ Today the firmware boots, reports the hardware it found and takes commands on th
 | `wifi scan`, `wifi connect`, `wifi status` | Find networks and join one, with DHCP and retries |
 | `wifi ap start` | Run a WPA2 network of the board, with addresses for who joins |
 | `wifi monitor start` | Count or capture the frames in the air, and warn about deauthentication |
-| `espnow start`, `espnow send` | Exchange encrypted messages with a second board |
+| `tcp connect`, `tcp listen`, `telnet`, `tcp scan` | Talk to a host, take one connection, or scan its ports |
+| `espnow start`, `espnow send`, `espnow exec` | Exchange encrypted messages, or run a command on a second board |
 | `settings`, `set`, `unset` | Values kept in flash |
 | `info`, `reboot` | The board itself |
 

@@ -52,7 +52,7 @@ Measured with `cargo xtask size` (release, 2026-12-17):
 
 | Build | Code in RAM | Statics, with 64 KiB of heap | Free SRAM, used as main stack | Flash |
 | --- | --- | --- | --- | --- |
-| Console, settings and Wi-Fi: station, access point, monitor, ESP-NOW (current) | 50 KiB | 99 KiB | 183 KiB | 0.60 MiB |
+| Console, settings and Wi-Fi: station, access point, monitor, TCP, Telnet, ESP-NOW (current) | 50 KiB | 102 KiB | 180 KiB | 0.63 MiB |
 | Wi-Fi, BLE, sniffer and ESP-NOW (trial build) | 71 KiB | 104 KiB | 158 KiB | 0.65 MiB |
 
 Another 64 KiB of heap is reclaimed from the bootloader after start-up, so the radio has 128 KiB. These figures are

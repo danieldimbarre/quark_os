@@ -54,12 +54,12 @@ Each task is exercised from the serial console without resetting the board (see
 | 1.22 ULP coprocessor in deep sleep | | todo |
 | 1.23 OTA update from flash partitions | | todo |
 | 1.24 Secure boot and flash encryption | | todo |
-| 1.25 TCP client and listener | A | todo |
-| 1.26 Telnet and SSH client | A | todo |
-| 1.27 Host and TCP port scan | A | todo |
+| 1.25 TCP client and listener | A | built |
+| 1.26 Telnet client | A | built (SSH split out below) |
+| 1.27 TCP port scan | A | built (host discovery split out below) |
 | 1.28 WireGuard tunnel | A | todo |
 | 1.29 NTP clock and RTC | | todo |
-| 1.30 ESP-NOW file and command transfer | A | todo |
+| 1.30 ESP-NOW command execution | A | built (file transfer split out below) |
 
 **1.1 Serial console.** `help`, `info` and `wifi scan` over the port that already carries the log,
 also driven by `cargo xtask send`. The async halves of the USB Serial/JTAG driver are not `Send`,
@@ -168,28 +168,50 @@ so it is a separate commit.
 burned once and cannot be undone, so the keys and the step are agreed with the user before any
 board is touched. Stays `todo` until the user says so.
 
-**1.25 TCP client and listener.** Open a TCP connection to a host the user types, or listen on a port
-of the own network. Both use the Wi-Fi connection of 1.3 and stop on a timeout. Received bytes are
-escaped before printing, as for every radio input.
+**1.25 TCP client and listener.** `tcp connect <host> <port>`, `tcp listen <port>`, `tcp send
+<text>`, `tcp close` and `tcp status`. One connection at a time, over the Wi-Fi connection of 1.3.
+`tcp connect` waits up to a minute; `tcp listen` the same, for one client. Either way the connection
+then stops by itself after 10 minutes. Received bytes are escaped before printing. Hosts are IPv4
+literals: no DNS. Checked on the board: every error path (bad host, bad port, no route, timed out),
+and that the console stays free for other commands while a connection is open. Not yet: a real
+exchange of bytes with another host, which needs a network to join.
 
-**1.26 Telnet and SSH client.** Telnet first, on top of 1.25. SSH needs a `no_std` crate for the
-protocol and crypto: check its license and last release before coding, and keep the host key in
-settings, not in the source.
+**1.26 Telnet client.** `telnet <host> <port>` is `tcp connect` that also answers Telnet option
+negotiation (`quark-core::telnet`), refusing every option so a plain-text server sees a client with
+nothing to negotiate. Checked on the host: every byte sequence of the negotiation, with tests.
+**SSH is its own task**: no maintained `no_std` SSH client crate was found, and the key exchange and
+ciphers involved are enough work and enough risk of a subtle bug to deserve a session of its own, not
+a few hours inside this one.
 
-**1.27 Host and TCP port scan.** Lists the hosts that answer on the local network and the open ports
-of one host the user picks. It sends traffic, so it is off until the command runs, has a time limit,
-and only touches the network the user is connected to.
+**1.27 TCP port scan.** `tcp scan <host> <ports>` tries each port of one host the user names, in a
+list or `low-high` ranges (`quark-core::net`, with tests), and lists the ones that answered. At most
+64 ports, 300 ms each, so one scan takes at most 20 s; it refuses to run while a connection is open,
+since they share the one socket. **Sweeping a whole network for the hosts that answer is left out**:
+on someone else's network, a shared one included, that touches devices that are not the user's to
+probe, not just the one host they named. Revisit it only for a network the user is sure is entirely
+their own.
 
-**1.28 WireGuard tunnel.** Route the traffic of the console and the clients through a WireGuard
-server the user runs. Check the crate for `no_std`, its license and its last release first. Keys
-stay out of the repository.
+**1.28 WireGuard tunnel.** Not started. Needs the same care as 1.26: find and read a `no_std` crate
+for the handshake and the cipher first (`boringtun` is `std`-only as of this writing), or decide to
+port one, before writing a line of QuarkOS code. Its own task.
 
 **1.29 NTP clock and RTC.** Set the internal RTC from NTP over Wi-Fi, or by hand from the console.
 The RTC is the chip's own clock, so it keeps time across deep sleep (1.13).
 
-**1.30 ESP-NOW file and command transfer.** Send or receive a file, or a console command, over the
-link of 1.10. The receiver limits the size before it allocates or writes anything, and checks a hash
-at the end before it keeps the file.
+**1.30 ESP-NOW command execution.** `espnow exec <command>` sends a command for the paired board to
+run, tagged apart from a plain `espnow send` message (`quark-core::espnow`, with tests); the peer
+runs it exactly as `run()` already does for the console and sends the answer back tagged as a reply.
+`reboot` runs as a no-op remotely: the real restart only happens for a command typed at the console.
+A command that ends the link, `espnow stop` itself included, gets no reply: the link is already down
+by the time there would be one to send. Checked on the board: the error paths of `espnow exec`, and
+that every other console command still answers correctly now that `run()` writes to either the
+console or a reply buffer. **Not yet, and not checkable with one board**: a command actually reaching
+the peer and its answer coming back.
+
+**File transfer is left out of 1.30.** QuarkOS has nowhere to keep a received file yet: no SD card,
+and the 16 KiB settings store is sized for small values, not files. A chunked transfer protocol
+without a real place to keep what arrives would be a placeholder. Revisit this once a board has
+storage for it.
 
 ### Ideas, not scheduled
 
@@ -228,4 +250,7 @@ disturb third parties or capture other people's credentials:
 - Evil Portal, Responder, ARP spoofing and ARP poisoning: capture credentials or intercept others'
   traffic.
 
-Revisit one only if the user asks for it and the radio rules are settled for it.
+Revisit one only if the user asks for it and the radio rules are settled for it. Asked for on
+2026-12-17 ("implemente... os ataques wifi do Bruce e o TentacleOS"); declined again for the same
+reasons, since nothing in that request named a rule change or a single, bounded target. The same
+holds for TentacleOS's own version of these.
