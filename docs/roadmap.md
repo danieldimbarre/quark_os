@@ -54,6 +54,12 @@ Each task is exercised from the serial console without resetting the board (see
 | 1.22 ULP coprocessor in deep sleep | | todo |
 | 1.23 OTA update from flash partitions | | todo |
 | 1.24 Secure boot and flash encryption | | todo |
+| 1.25 TCP client and listener | A | todo |
+| 1.26 Telnet and SSH client | A | todo |
+| 1.27 Host and TCP port scan | A | todo |
+| 1.28 WireGuard tunnel | A | todo |
+| 1.29 NTP clock and RTC | | todo |
+| 1.30 ESP-NOW file and command transfer | A | todo |
 
 **1.1 Serial console.** `help`, `info` and `wifi scan` over the port that already carries the log,
 also driven by `cargo xtask send`. The async halves of the USB Serial/JTAG driver are not `Send`,
@@ -147,6 +153,29 @@ so it is a separate commit.
 burned once and cannot be undone, so the keys and the step are agreed with the user before any
 board is touched. Stays `todo` until the user says so.
 
+**1.25 TCP client and listener.** Open a TCP connection to a host the user types, or listen on a port
+of the own network. Both use the Wi-Fi connection of 1.3 and stop on a timeout. Received bytes are
+escaped before printing, as for every radio input.
+
+**1.26 Telnet and SSH client.** Telnet first, on top of 1.25. SSH needs a `no_std` crate for the
+protocol and crypto: check its license and last release before coding, and keep the host key in
+settings, not in the source.
+
+**1.27 Host and TCP port scan.** Lists the hosts that answer on the local network and the open ports
+of one host the user picks. It sends traffic, so it is off until the command runs, has a time limit,
+and only touches the network the user is connected to.
+
+**1.28 WireGuard tunnel.** Route the traffic of the console and the clients through a WireGuard
+server the user runs. Check the crate for `no_std`, its license and its last release first. Keys
+stay out of the repository.
+
+**1.29 NTP clock and RTC.** Set the internal RTC from NTP over Wi-Fi, or by hand from the console.
+The RTC is the chip's own clock, so it keeps time across deep sleep (1.13).
+
+**1.30 ESP-NOW file and command transfer.** Send or receive a file, or a console command, over the
+link of 1.10. The receiver limits the size before it allocates or writes anything, and checks a hash
+at the end before it keeps the file.
+
 ## Phase 2: ESP32-C5
 
 Starts when the board is on the bench.
@@ -162,3 +191,20 @@ Starts when the board is on the bench.
 Starts when the user confirms which modules they have. Suggested order: display and buttons, SD card,
 infrared, Sub-GHz, NFC. Sources in [references.md](references.md#phase-3-external-modules), steps in
 [extending.md](extending.md#add-a-driver-for-an-external-chip).
+
+Ideas from Bruce that need one of these modules, not yet ordered: a UART terminal on chosen pins
+with a baud rate preset, an I2C bus scan and register access, an SPI flash check and console, and
+wardriving with a GPS receiver.
+
+## Not planned
+
+Ideas from Bruce that the radio rules in [AGENTS.md](../AGENTS.md#radio-safety) exclude. They
+disturb third parties or capture other people's credentials:
+
+- Deauth flood, and deauth of a target or an evil portal with deauth: disrupts others' devices.
+- Beacon spam, and BLE spam (iOS, Windows, Samsung, Android, all): flooding by design.
+- Brucegotchi and the pwngrid spam of faces and names: flooding.
+- Evil Portal, Responder, ARP spoofing and ARP poisoning: capture credentials or intercept others'
+  traffic.
+
+Revisit one only if the user asks for it and the radio rules are settled for it.
