@@ -29,8 +29,7 @@ working on the board by the user or in a serial log).
 | 1.8 BLE explorer and keyboard | B | todo |
 | 1.9 USB keyboard and Ducky scripts | C | todo |
 | 1.10 ESP-NOW link | A | todo |
-| 1.11 Firmware update over Wi-Fi | A | todo |
-| 1.12 Light sleep | | todo |
+| 1.11 Light sleep | | todo |
 
 **1.1 Serial console.** Commands over the port that already carries the log: `help`, `info`,
 `wifi scan`. Read with `esp_log::init_usb_split!`. Parser in `quark-core::console`, with a fixed line
@@ -72,10 +71,7 @@ after an explicit command. Not available on the ESP32-C5.
 
 **1.10 ESP-NOW link.** Encrypted messages between two QuarkOS devices.
 
-**1.11 Firmware update over Wi-Fi.** The partition table already has two slots of 4 MiB. Check a
-signature before switching, and roll back when the new firmware does not confirm a good boot.
-
-**1.12 Light sleep.** Automatic sleep between radio events. The USB log stops during light sleep, so
+**1.11 Light sleep.** Automatic sleep between radio events. The USB log stops during light sleep, so
 it needs a setting.
 
 ## Phase 2: ESP32-C5

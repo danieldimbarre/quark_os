@@ -36,7 +36,6 @@ TentacleOS, `B` is `src` in Bruce, `E` is `examples` in esp-hal.
 | Ducky script parser | | `T4/Applications/bad_usb/ducky_parser.c` | `B/modules/badusb_ble/ducky_typer.cpp` |
 | ESP-NOW | `E/esp-now` | `T5/Service/esp_now` | `B/core/connect/esp_connection.cpp` |
 | Serial console | `E/async/embassy_usb_serial_jtag` | `T4/Service/console` | `B/core/serial_commands` |
-| Firmware update | `E/ota/update` | `T4/Service/ota` | |
 | Light sleep | `E/async/embassy_auto_light_sleep` | `T4/Service/power_manager` | `B/core/powerSave.cpp` |
 
 ## Phase 3: external modules
