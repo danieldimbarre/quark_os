@@ -24,6 +24,12 @@ git config core.hooksPath .githooks
 `espup` provides the Xtensa toolchain of the ESP32-S3. The toolchain for the host and the ESP32-C5
 is installed by rustup on the first build.
 
+On Linux, flashing needs access to the serial port. Log in again after running:
+
+```sh
+sudo usermod -aG dialout "$USER"
+```
+
 ## Use
 
 ```sh
