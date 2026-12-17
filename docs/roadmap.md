@@ -13,13 +13,17 @@ working on the board by the user or in a serial log).
 | --- | --- |
 | 0.1 Workspace, boards, limits, Wi-Fi scan, project commands | built |
 | 0.2 First boot on the ESP32-S3: boot report without warnings, then a list of networks | verified (2026-12-17) |
-| 0.3 Check the antenna: see an access point next to the board at -50 dBm or better | todo, needs the user |
+| 0.3 Check the antenna: with a hotspot 3 m away, the board reads within 10 dB of the computer | doing, needs the user |
 
 **0.3 Antenna.** On the first boot the board heard only 1 of the 7 networks in 2.4 GHz that the
-computer beside it listed, about -86 dBm for the strongest. Put a phone hotspot 30 cm from the board:
-a weak reading there means an antenna problem (a WROOM-1U without antenna, or a blocked one), not a
-firmware one. Do it before judging any radio feature by range. A scan dwell of 120 ms per channel,
+computer beside it listed, about -86 dBm for the strongest. A scan dwell of 120 ms per channel,
 instead of 20 ms, was tried and changed nothing.
+
+With a phone hotspot next to the board it read -35 dBm, so the radio receives. That does not clear
+the antenna: the one distant network read -95 dBm on the board and -71 dBm on the computer. Next, put
+the hotspot 3 m from both and compare (`iw dev <interface> scan dump` shows dBm on the computer), and
+check whether the module is a WROOM-1U, which needs an external antenna. Do it before judging any
+radio feature by range.
 
 ## Phase 1: inside the chip (current)
 
