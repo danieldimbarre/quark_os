@@ -11,6 +11,7 @@ use std::{
 const HELP: &str = "\
 Usage: cargo xtask <command> [--board <name>]
        cargo xtask send [--port <path>] [--seconds <n>] <console command>...
+       cargo xtask secret [--port <path>] <setting>
        cargo xtask listen [--port <path>] [--seconds <n>]
 
 Commands:
@@ -20,6 +21,7 @@ Commands:
   size     Show the memory sections of the release firmware
   test     Run the host tests
   send     Run commands on the console of the board and print the answers
+  secret   Type a password without showing it and store it on the board
   listen   Print what the board logs
   ci       Everything that must pass before a commit, for every board
 
@@ -118,6 +120,7 @@ fn dispatch(args: &[String]) -> Result {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["send", rest @ ..] => return console::send(rest),
+        ["secret", rest @ ..] => return console::secret(rest),
         ["listen", rest @ ..] => return console::listen(rest),
         _ => {}
     }

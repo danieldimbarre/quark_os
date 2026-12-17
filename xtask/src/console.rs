@@ -4,12 +4,15 @@
 
 use std::{
     fs::{File, OpenOptions},
-    io::{ErrorKind, Read, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     process::Command,
     time::{Duration, Instant},
 };
 
-use quark_core::console::{Masked, end_of_answer};
+use quark_core::{
+    console::{Masked, end_of_answer},
+    settings::Key,
+};
 
 use crate::Result;
 
@@ -138,13 +141,52 @@ pub fn send(args: &[&str]) -> Result {
     if options.rest.is_empty() {
         return Err("nothing to send, for example: cargo xtask send \"wifi scan\"".into());
     }
+    exchange(&options, options.rest)
+}
+
+/// Asks for a value without showing it and stores it, so that it reaches neither the shell history
+/// nor the screen.
+pub fn secret(args: &[&str]) -> Result {
+    let options = Options::parse(args)?;
+    let &[name] = options.rest else {
+        return Err("usage: cargo xtask secret <setting>, for example wifi.password".into());
+    };
+    if Key::from_name(name).is_none() {
+        return Err(format!("no setting is called `{name}`"));
+    }
+    let value = read_hidden(&format!("value for {name} (hidden): "))?;
+    exchange(&options, &[&format!("set {name} {value}")])
+}
+
+/// One line typed on the terminal with the echo off.
+fn read_hidden(prompt: &str) -> std::result::Result<String, String> {
+    let terminal =
+        File::open("/dev/tty").map_err(|_| "a terminal is needed to type a secret".to_string())?;
+    let echo = |setting| {
+        Command::new("stty")
+            .args(["-F", "/dev/tty", setting])
+            .status()
+            .map_err(|error| format!("cannot run `stty`: {error}"))
+    };
+    echo("-echo")?;
+    eprint!("{prompt}");
+    let mut value = String::new();
+    let read = BufReader::new(terminal).read_line(&mut value);
+    echo("echo")?;
+    eprintln!();
+    read.map_err(|error| format!("cannot read the terminal: {error}"))?;
+    Ok(value.trim_end_matches(['\r', '\n']).to_string())
+}
+
+/// Sends each command and prints its answer. Secrets are printed hidden.
+fn exchange(options: &Options, commands: &[&str]) -> Result {
     let mut port = Port::open(options.port)?;
     // Ends a line someone may have left half typed.
     port.send_line("")?;
     port.drain()?;
 
     let mut failed = 0;
-    for command in options.rest {
+    for command in commands {
         // The board echoes a secret hidden, and it is never printed here either.
         let shown = Masked(command).to_string();
         println!("> {shown}");
