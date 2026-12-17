@@ -3,10 +3,16 @@
 use core::fmt::Write as _;
 
 use embassy_time::{Duration, Instant, Timer};
-use esp_hal::peripherals::WIFI;
-use log::{error, info};
-use quark_bsp::{Board, Serial};
-use quark_core::console::{Command, CommandError, ERROR_PREFIX, Input, LineEditor, MAX_LINE, OK};
+use esp_hal::{
+    peripherals::{FLASH, WIFI},
+    system::software_reset,
+};
+use log::{error, info, warn};
+use quark_bsp::{Board, Serial, SettingsFlash};
+use quark_core::{
+    console::{Command, CommandError, ERROR_PREFIX, Input, LineEditor, MAX_LINE, OK},
+    settings::{Key, Settings, SettingsError},
+};
 use quark_radio::wifi::{Wifi, WifiError};
 
 /// How often the serial port is read. Also bounds how fast a flood of input is processed.
@@ -17,18 +23,34 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 enum Failure {
     #[error(transparent)]
     Command(#[from] CommandError),
+    #[error("line longer than {MAX_LINE} bytes")]
+    TooLong,
     #[error("wifi unavailable")]
     NoWifi,
     #[error(transparent)]
     Wifi(#[from] WifiError),
+    #[error("settings unavailable")]
+    NoSettings,
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+}
+
+/// What the commands work on. A service that did not start is `None`.
+struct Services {
+    wifi: Option<Wifi>,
+    settings: Option<Settings<SettingsFlash>>,
+    psram_bytes: usize,
 }
 
 /// Reads commands from the serial port and runs them.
 #[embassy_executor::task]
-pub async fn console(mut serial: Serial, wifi: WIFI<'static>, psram_bytes: usize) {
-    let mut wifi = Wifi::new(wifi)
-        .inspect_err(|error| error!("wifi unavailable: {error}"))
-        .ok();
+pub async fn console(
+    mut serial: Serial,
+    wifi: WIFI<'static>,
+    flash: FLASH<'static>,
+    psram_bytes: usize,
+) {
+    let mut services = Services::start(wifi, flash, psram_bytes);
     let mut editor = LineEditor::default();
     let mut received = [0; 64];
     info!("console ready, type `help`");
@@ -43,24 +65,26 @@ pub async fn console(mut serial: Serial, wifi: WIFI<'static>, psram_bytes: usize
                 Input::Echo(byte) => serial.write_bytes(&[byte]),
                 Input::Erase => serial.write_bytes(b"\x08 \x08"),
                 Input::TooLong => {
-                    _ = writeln!(serial, "\n{ERROR_PREFIX}line longer than {MAX_LINE} bytes");
+                    serial.write_bytes(b"\n");
+                    close(&mut serial, Err(Failure::TooLong));
                 }
                 Input::Line(line) => {
                     let command = Command::parse(line);
                     serial.write_bytes(b"\n");
-                    let outcome = match command {
-                        Ok(None) => continue,
+                    match command {
+                        Ok(None) => {}
                         Ok(Some(command)) => {
                             serial.flush();
-                            run(command, &mut serial, wifi.as_mut(), psram_bytes).await
+                            let outcome = services.run(command, &mut serial).await;
+                            let restart = command == Command::Reboot;
+                            close(&mut serial, outcome);
+                            if restart {
+                                serial.flush();
+                                software_reset();
+                            }
                         }
-                        Err(error) => Err(error.into()),
-                    };
-                    // Writing to the port cannot fail: without a host the text is dropped.
-                    _ = match outcome {
-                        Ok(()) => writeln!(serial, "{OK}"),
-                        Err(failure) => writeln!(serial, "{ERROR_PREFIX}{failure}"),
-                    };
+                        Err(error) => close(&mut serial, Err(error.into())),
+                    }
                 }
             }
         }
@@ -68,39 +92,116 @@ pub async fn console(mut serial: Serial, wifi: WIFI<'static>, psram_bytes: usize
     }
 }
 
-async fn run(
-    command: Command,
-    serial: &mut Serial,
-    wifi: Option<&mut Wifi>,
-    psram_bytes: usize,
-) -> Result<(), Failure> {
-    match command {
-        Command::Help => _ = writeln!(serial, "{}", Command::HELP),
-        Command::Info => info(serial, psram_bytes),
-        Command::WifiScan => scan(serial, wifi.ok_or(Failure::NoWifi)?).await?,
+/// Ends an answer. The line is written in one piece so that no log record can split it.
+fn close(serial: &mut Serial, outcome: Result<(), Failure>) {
+    let mut line = heapless::String::<128>::new();
+    // A message too long for the buffer is cut, and the line still ends.
+    _ = match outcome {
+        Ok(()) => line.write_str(OK),
+        Err(failure) => write!(line, "{ERROR_PREFIX}{failure}"),
+    };
+    while line.push('\n').is_err() {
+        line.pop();
     }
-    Ok(())
+    serial.write_bytes(line.as_bytes());
 }
 
-fn info(serial: &mut Serial, psram_bytes: usize) {
-    let limits = Board::LIMITS;
-    let version = env!("CARGO_PKG_VERSION");
-    _ = writeln!(serial, "QuarkOS {version} on {}", limits.name);
-    _ = writeln!(
-        serial,
-        "cpu: {} core(s) at {} MHz",
-        limits.cores, limits.cpu_mhz
-    );
-    _ = writeln!(serial, "heap: {} bytes free", esp_alloc::HEAP.free());
-    _ = writeln!(serial, "psram: {psram_bytes} bytes");
-    _ = writeln!(serial, "uptime: {} s", Instant::now().as_secs());
-}
-
-async fn scan(serial: &mut Serial, wifi: &mut Wifi) -> Result<(), WifiError> {
-    let access_points = wifi.scan().await?;
-    _ = writeln!(serial, "{} access point(s)", access_points.len());
-    for access_point in &access_points {
-        _ = writeln!(serial, "  {access_point}");
+impl Services {
+    fn start(wifi: WIFI<'static>, flash: FLASH<'static>, psram_bytes: usize) -> Self {
+        let wifi = Wifi::new(wifi)
+            .inspect_err(|error| error!("wifi unavailable: {error}"))
+            .ok();
+        let settings = quark_bsp::settings_flash(flash)
+            .inspect_err(|error| error!("settings unavailable: {error}"))
+            .ok()
+            .and_then(|region| {
+                Settings::new(region)
+                    .inspect_err(|error| error!("settings unavailable: {error}"))
+                    .ok()
+            });
+        Self {
+            wifi,
+            settings,
+            psram_bytes,
+        }
     }
-    Ok(())
+
+    async fn run(&mut self, command: Command, serial: &mut Serial) -> Result<(), Failure> {
+        // Writing to the port cannot fail: without a host the text is dropped.
+        match command {
+            Command::Help => _ = writeln!(serial, "{}", Command::HELP),
+            Command::Info => self.info(serial),
+            Command::WifiScan => self.scan(serial).await?,
+            Command::Settings => self.list_settings(serial).await?,
+            Command::Set(key, value) => self.settings()?.set(key, value).await?,
+            Command::SettingsReset => self.settings()?.erase().await?,
+            Command::Reboot => {}
+        }
+        if self.settings.as_mut().is_some_and(Settings::take_reset) {
+            warn!("settings were unreadable: back to the defaults");
+        }
+        Ok(())
+    }
+
+    fn settings(&mut self) -> Result<&mut Settings<SettingsFlash>, Failure> {
+        self.settings.as_mut().ok_or(Failure::NoSettings)
+    }
+
+    /// The stored value, or the default when the store cannot give one.
+    async fn setting(&mut self, key: Key) -> u16 {
+        match self.settings.as_mut() {
+            Some(settings) => settings.get(key).await.unwrap_or_else(|error| {
+                warn!("{}: {error}", key.name());
+                key.default_value()
+            }),
+            None => key.default_value(),
+        }
+    }
+
+    fn info(&self, serial: &mut Serial) {
+        let limits = Board::LIMITS;
+        let version = env!("CARGO_PKG_VERSION");
+        _ = writeln!(serial, "QuarkOS {version} on {}", limits.name);
+        _ = writeln!(
+            serial,
+            "cpu: {} core(s) at {} MHz",
+            limits.cores, limits.cpu_mhz
+        );
+        _ = writeln!(serial, "heap: {} bytes free", esp_alloc::HEAP.free());
+        _ = writeln!(serial, "psram: {} bytes", self.psram_bytes);
+        _ = writeln!(serial, "uptime: {} s", Instant::now().as_secs());
+    }
+
+    async fn scan(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+        let dwell_ms = self.setting(Key::WifiDwellMs).await;
+        let wifi = self.wifi.as_mut().ok_or(Failure::NoWifi)?;
+        let started = Instant::now();
+        let access_points = wifi.scan(dwell_ms).await?;
+        _ = writeln!(
+            serial,
+            "{} access point(s) in {} ms",
+            access_points.len(),
+            started.elapsed().as_millis()
+        );
+        for access_point in &access_points {
+            _ = writeln!(serial, "  {access_point}");
+        }
+        Ok(())
+    }
+
+    async fn list_settings(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+        let settings = self.settings()?;
+        for &key in Key::ALL {
+            let value = settings.get(key).await?;
+            let range = key.range();
+            _ = writeln!(
+                serial,
+                "{} = {value} ({} to {})",
+                key.name(),
+                range.start(),
+                range.end()
+            );
+        }
+        Ok(())
+    }
 }

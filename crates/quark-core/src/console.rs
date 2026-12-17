@@ -5,6 +5,8 @@
 
 use heapless::Vec;
 
+use crate::settings::Key;
+
 /// Longest command line, in bytes.
 pub const MAX_LINE: usize = 128;
 /// Last line of the answer to a command that worked.
@@ -121,6 +123,14 @@ pub enum Command {
     Info,
     /// Lists the access points around.
     WifiScan,
+    /// Shows every setting.
+    Settings,
+    /// Changes one setting.
+    Set(Key, u16),
+    /// Brings every setting back to its default.
+    SettingsReset,
+    /// Restarts the board.
+    Reboot,
 }
 
 /// Why a line is not a command.
@@ -132,13 +142,23 @@ pub enum CommandError {
     /// The line is not UTF-8.
     #[error("the line is not text")]
     NotText,
+    /// No setting has this name.
+    #[error("no such setting, try `settings`")]
+    UnknownSetting,
+    /// The value of a setting is not a number it could hold.
+    #[error("the value is not a number from 0 to 65535")]
+    NotANumber,
 }
 
 impl Command {
     /// Answer to `help`.
-    pub const HELP: &str = "help       this list
-info       board, memory and uptime
-wifi scan  access points around";
+    pub const HELP: &str = "help               this list
+info               board, memory and uptime
+wifi scan          access points around
+settings           values kept across restarts
+set <key> <value>  change one of them
+settings reset     back to the defaults
+reboot             restart the board";
 
     /// Reads one line. A blank line is no command.
     ///
@@ -148,11 +168,19 @@ wifi scan  access points around";
     pub fn parse(line: &[u8]) -> Result<Option<Self>, CommandError> {
         let line = core::str::from_utf8(line).map_err(|_| CommandError::NotText)?;
         let mut words = line.split_ascii_whitespace();
-        let command = match (words.next(), words.next(), words.next()) {
-            (None, ..) => return Ok(None),
-            (Some("help"), None, _) => Self::Help,
-            (Some("info"), None, _) => Self::Info,
-            (Some("wifi"), Some("scan"), None) => Self::WifiScan,
+        let words = [(); 4].map(|()| words.next());
+        let command = match words {
+            [None, ..] => return Ok(None),
+            [Some("help"), None, ..] => Self::Help,
+            [Some("info"), None, ..] => Self::Info,
+            [Some("wifi"), Some("scan"), None, _] => Self::WifiScan,
+            [Some("settings"), None, ..] => Self::Settings,
+            [Some("settings"), Some("reset"), None, _] => Self::SettingsReset,
+            [Some("set"), Some(name), Some(value), None] => Self::Set(
+                Key::from_name(name).ok_or(CommandError::UnknownSetting)?,
+                value.parse().map_err(|_| CommandError::NotANumber)?,
+            ),
+            [Some("reboot"), None, ..] => Self::Reboot,
             _ => return Err(CommandError::Unknown),
         };
         Ok(Some(command))
@@ -259,13 +287,42 @@ mod tests {
     }
 
     #[test]
+    fn parses_the_setting_commands() {
+        assert_eq!(Command::parse(b"settings"), Ok(Some(Command::Settings)));
+        assert_eq!(
+            Command::parse(b"settings reset"),
+            Ok(Some(Command::SettingsReset))
+        );
+        assert_eq!(
+            Command::parse(b"set wifi.dwell_ms 250"),
+            Ok(Some(Command::Set(Key::WifiDwellMs, 250)))
+        );
+        assert_eq!(Command::parse(b"reboot"), Ok(Some(Command::Reboot)));
+        assert_eq!(
+            Command::parse(b"set volume 1"),
+            Err(CommandError::UnknownSetting)
+        );
+        for value in ["fast", "-1", "65536"] {
+            let line = std::format!("set wifi.dwell_ms {value}");
+            assert_eq!(
+                Command::parse(line.as_bytes()),
+                Err(CommandError::NotANumber)
+            );
+        }
+    }
+
+    #[test]
     fn rejects_what_is_not_a_command() {
         for line in [
             &b"wifi"[..],
             b"wifi scan now",
             b"help me",
             b"HELP",
-            b"reboot",
+            b"set",
+            b"set wifi.dwell_ms",
+            b"set wifi.dwell_ms 1 2",
+            b"settings reset now",
+            b"reboot now",
         ] {
             assert_eq!(Command::parse(line), Err(CommandError::Unknown));
         }

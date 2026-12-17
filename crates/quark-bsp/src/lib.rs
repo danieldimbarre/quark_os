@@ -9,6 +9,7 @@
 #![no_std]
 
 mod serial;
+mod storage;
 mod system;
 
 #[cfg(all(feature = "board-s3-n16r8", feature = "board-c5-n16r8"))]
@@ -30,3 +31,4 @@ cfg_select! {
 
 pub use board::{Board, FreePins};
 pub use serial::Serial;
+pub use storage::{SettingsFlash, StorageError, settings_flash};

@@ -19,7 +19,7 @@ async fn main(spawner: Spawner) {
     let board = Board::init();
     boot_report::log(&board);
 
-    match tasks::console(board.serial, board.wifi, board.psram.size()) {
+    match tasks::console(board.serial, board.wifi, board.flash, board.psram.size()) {
         Ok(task) => spawner.spawn(task),
         Err(error) => log::error!("console task not started: {error}"),
     }

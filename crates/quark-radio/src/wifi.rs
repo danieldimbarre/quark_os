@@ -10,9 +10,6 @@ use quark_core::wifi::{AccessPoint, Bssid, Security, Ssid};
 /// Most access points kept per scan. Bounds the RAM used in crowded places.
 pub const MAX_ACCESS_POINTS: usize = 32;
 
-/// Time spent on each channel, as in ESP-IDF. `esp-radio` defaults to 20 ms.
-const DWELL: Duration = Duration::from_millis(120);
-
 /// Result of a scan, strongest signal first.
 pub type ScanResults = heapless::Vec<AccessPoint, MAX_ACCESS_POINTS>;
 
@@ -37,17 +34,19 @@ impl Wifi {
         Ok(Self { controller })
     }
 
-    /// Scans every channel once and returns the strongest access points.
+    /// Scans every channel once, listening `dwell_ms` on each, and returns the strongest access
+    /// points.
     ///
     /// # Errors
     ///
     /// Fails when the driver rejects the scan, for example while connecting.
-    pub async fn scan(&mut self) -> Result<ScanResults, WifiError> {
+    pub async fn scan(&mut self, dwell_ms: u16) -> Result<ScanResults, WifiError> {
+        let dwell = Duration::from_millis(dwell_ms.into());
         let config = ScanConfig::default()
             .with_show_hidden(true)
             .with_scan_type(ScanTypeConfig::Active {
-                min: DWELL,
-                max: DWELL,
+                min: dwell,
+                max: dwell,
             })
             .with_max(MAX_ACCESS_POINTS);
         let found = self.controller.scan_async(&config).await?;

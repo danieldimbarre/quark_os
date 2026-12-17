@@ -21,6 +21,7 @@ board-c5-n16r8 = ["esp-alloc/esp32c5", "esp-bootloader-esp-idf/esp32c5", "esp-ha
 quark-core.workspace = true
 
 critical-section.workspace = true
+embassy-embedded-hal.workspace = true
 embedded-io.workspace = true
 esp-alloc.workspace = true
 esp-bootloader-esp-idf.workspace = true
@@ -28,6 +29,7 @@ esp-hal.workspace = true
 esp-log.workspace = true
 esp-rtos.workspace = true
 static_cell.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

@@ -674,6 +674,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ab29fbac6e381319df12f943869c98846be35face209e3cbac2cc1aa7333ab2"
 dependencies = [
  "document-features",
+ "embedded-storage",
  "esp-config",
  "esp-hal",
  "esp-hal-procmacros",
@@ -1550,6 +1551,7 @@ name = "quark-bsp"
 version = "0.1.0"
 dependencies = [
  "critical-section",
+ "embassy-embedded-hal",
  "embedded-io 0.7.1",
  "esp-alloc",
  "esp-bootloader-esp-idf",
@@ -1558,13 +1560,16 @@ dependencies = [
  "esp-rtos",
  "quark-core",
  "static_cell",
+ "thiserror",
 ]
 
 [[package]]
 name = "quark-core"
 version = "0.1.0"
 dependencies = [
+ "embedded-storage-async",
  "heapless",
+ "sequential-storage",
  "thiserror",
 ]
 
@@ -1579,6 +1584,7 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-rtos",
+ "heapless",
  "log",
  "quark-bsp",
  "quark-core",
@@ -1747,6 +1753,15 @@ name = "semihosting"
 version = "0.1.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "55388e0a808bf1b1ed832c27687e988a8337aa67266634e7d762ecdebd2ce668"
+
+[[package]]
+name = "sequential-storage"
+version = "8.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1550e4d0c7a6a54e2d7884309dc6bfe206d2d8884cb5498177fd936cb233616d"
+dependencies = [
+ "embedded-storage-async",
+]
 
 [[package]]
 name = "serde"

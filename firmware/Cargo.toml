@@ -31,6 +31,7 @@ esp-backtrace.workspace = true
 esp-bootloader-esp-idf.workspace = true
 esp-hal.workspace = true
 esp-rtos.workspace = true
+heapless.workspace = true
 log.workspace = true
 thiserror.workspace = true
 

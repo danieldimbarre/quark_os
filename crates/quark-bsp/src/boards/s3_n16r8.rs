@@ -11,9 +11,9 @@
 
 use esp_hal::{
     peripherals::{
-        GPIO1, GPIO2, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13,
-        GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO21, GPIO38, GPIO39, GPIO40, GPIO41, GPIO42,
-        GPIO43, GPIO44, GPIO47, GPIO48, WIFI,
+        FLASH, GPIO1, GPIO2, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12,
+        GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO21, GPIO38, GPIO39, GPIO40, GPIO41,
+        GPIO42, GPIO43, GPIO44, GPIO47, GPIO48, WIFI,
     },
     psram::{Psram, PsramConfig, PsramMode},
 };
@@ -25,6 +25,8 @@ use crate::{serial, serial::Serial, system};
 pub struct Board {
     /// Serial port over USB. The logger is already installed on it.
     pub serial: Serial,
+    /// External flash, shared by the program and the partitions.
+    pub flash: FLASH<'static>,
     /// Wi-Fi radio. Shares the antenna with Bluetooth.
     pub wifi: WIFI<'static>,
     /// Mapped external RAM, not part of the heap.
@@ -84,6 +86,7 @@ impl Board {
 
         Self {
             serial,
+            flash: p.FLASH,
             wifi: p.WIFI,
             psram,
             pins: FreePins {
