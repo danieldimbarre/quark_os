@@ -4,7 +4,6 @@ use core::fmt::Write as _;
 
 use embassy_time::{Duration, Instant};
 use log::{info, warn};
-use quark_bsp::Serial;
 use quark_core::{
     radio::Mode,
     settings::{NumberKey, TextKey, TextValue},
@@ -12,7 +11,7 @@ use quark_core::{
 };
 use quark_radio::wifi::ACCESS_POINT_ADDRESS;
 
-use super::{Failure, Services};
+use super::{Failure, Services, Writer};
 
 /// The network stops by itself after this long.
 const TIME_LIMIT: Duration = Duration::from_secs(30 * 60);
@@ -26,7 +25,10 @@ pub struct AccessPoint {
 }
 
 impl Services {
-    pub(super) async fn start_access_point(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+    pub(super) async fn start_access_point(
+        &mut self,
+        serial: &mut Writer<'_>,
+    ) -> Result<(), Failure> {
         let password = self.required(TextKey::ApPassword).await?;
         let mut ssid = self.settings()?.text(TextKey::ApSsid).await?;
         let channel = self.number(NumberKey::ApChannel).await;
@@ -65,7 +67,7 @@ impl Services {
         Ok(())
     }
 
-    pub(super) fn describe_access_point(&mut self, serial: &mut Serial) {
+    pub(super) fn describe_access_point(&mut self, serial: &mut Writer<'_>) {
         let Some(stops_at) = self.access_point.stops_at else {
             _ = writeln!(serial, "state: off");
             return;

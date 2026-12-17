@@ -1,10 +1,7 @@
 //! `wifi connect`, `wifi disconnect`, `wifi status` and the retries in between.
 
-use core::fmt::Write as _;
-
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use log::{info, warn};
-use quark_bsp::Serial;
 use quark_core::{
     radio::Mode,
     settings::{TextKey, TextValue},
@@ -13,7 +10,7 @@ use quark_core::{
 };
 use quark_radio::wifi::Address;
 
-use super::{Failure, Services, uptime};
+use super::{Failure, Services, Writer, uptime};
 
 /// Longest wait for one attempt to join.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -34,7 +31,7 @@ pub struct Station {
 }
 
 /// Address and prefix length, as usually written.
-fn write_address(serial: &mut Serial, address: Address) {
+fn write_address(serial: &mut Writer<'_>, address: Address) {
     _ = writeln!(serial, "address: {}/{}", address.ip, address.prefix);
     if let Some(gateway) = address.gateway {
         _ = writeln!(serial, "gateway: {gateway}");
@@ -42,7 +39,7 @@ fn write_address(serial: &mut Serial, address: Address) {
 }
 
 impl Services {
-    pub(super) async fn connect(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+    pub(super) async fn connect(&mut self, serial: &mut Writer<'_>) -> Result<(), Failure> {
         let ssid = self.required(TextKey::WifiSsid).await?;
         let password = self.settings()?.text(TextKey::WifiPassword).await?;
         self.wifi()?;
@@ -82,7 +79,7 @@ impl Services {
         self.leave().await
     }
 
-    pub(super) async fn status(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+    pub(super) async fn status(&mut self, serial: &mut Writer<'_>) -> Result<(), Failure> {
         let status = Status {
             state: self.station.reconnect.state(),
             now: uptime(),

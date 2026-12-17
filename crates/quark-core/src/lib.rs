@@ -8,6 +8,7 @@
 pub mod capture;
 pub mod console;
 pub mod deauth;
+pub mod espnow;
 pub mod frame;
 pub mod limits;
 pub mod monitor;

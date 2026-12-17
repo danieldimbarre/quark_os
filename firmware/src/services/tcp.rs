@@ -1,17 +1,16 @@
 //! `tcp connect`, `telnet`, `tcp listen`, `tcp send`, `tcp close`, `tcp status` and `tcp scan`.
 
-use core::{fmt, fmt::Write as _, net::Ipv4Addr};
+use core::{fmt, net::Ipv4Addr};
 
 use embassy_time::{Duration, Instant};
 use log::{info, warn};
-use quark_bsp::Serial;
 use quark_core::{
     net::{TcpFailure, parse_ports},
     telnet,
     text::Escaped,
 };
 
-use super::{Failure, Services};
+use super::{Failure, Services, Writer};
 
 /// A connection stops by itself after this long, whether or not it is used.
 const TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -88,7 +87,7 @@ impl Services {
         Ok(())
     }
 
-    pub(super) fn describe_tcp(&self, serial: &mut Serial) {
+    pub(super) fn describe_tcp(&self, serial: &mut Writer<'_>) {
         let Some(run) = &self.tcp.run else {
             _ = writeln!(serial, "state: off");
             return;
@@ -110,7 +109,7 @@ impl Services {
         &mut self,
         host: Ipv4Addr,
         ports: &str,
-        serial: &mut Serial,
+        serial: &mut Writer<'_>,
     ) -> Result<(), Failure> {
         if self.tcp.run.is_some() {
             return Err(TcpFailure::Busy.into());

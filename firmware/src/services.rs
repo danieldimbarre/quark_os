@@ -6,7 +6,7 @@ mod monitor;
 mod station;
 mod tcp;
 
-use core::{fmt::Write as _, time::Duration};
+use core::time::Duration;
 
 use embassy_time::Instant;
 use esp_hal::peripherals::FLASH;
@@ -21,6 +21,9 @@ use quark_core::{
     text::Escaped,
 };
 use quark_radio::wifi::{LinkError, MonitorError, Wifi, WifiError};
+
+/// Where a command's answer goes: the real console, or a buffer for a remote one.
+pub(crate) type Writer<'a> = dyn core::fmt::Write + 'a;
 
 /// Why a command did not work. Shown after `error: `.
 #[derive(Debug, thiserror::Error)]
@@ -43,6 +46,8 @@ pub enum Failure {
     Link(#[from] LinkError),
     #[error("there is no link, send `espnow start` first")]
     NoLink,
+    #[error("that does not fit in one frame")]
+    TooLongForLink,
     #[error(transparent)]
     Tcp(#[from] TcpFailure),
     #[error(transparent)]
@@ -106,12 +111,17 @@ impl Services {
         self.tick_station().await;
         self.tick_access_point().await;
         self.tick_monitor(serial);
-        self.tick_link();
+        self.tick_link().await;
         self.tick_tcp().await;
     }
 
-    /// Runs one command and writes its answer, without the closing line.
-    pub async fn run(&mut self, command: Command<'_>, serial: &mut Serial) -> Result<(), Failure> {
+    /// Runs one command and writes its answer, without the closing line. `serial` is the real
+    /// console for one typed there, or a bounded buffer for one run on behalf of the ESP-NOW link.
+    pub async fn run(
+        &mut self,
+        command: Command<'_>,
+        serial: &mut Writer<'_>,
+    ) -> Result<(), Failure> {
         // Writing to the port cannot fail: without a host the text is dropped.
         match command {
             Command::Help => _ = writeln!(serial, "{}", Command::HELP),
@@ -133,6 +143,7 @@ impl Services {
             Command::EspNowStop => self.stop_link()?,
             Command::EspNowStatus => self.describe_link(serial),
             Command::EspNowSend(text) => self.send_message(text).await?,
+            Command::EspNowExec(text) => self.exec_command(text).await?,
             Command::TcpConnect { host, port, telnet } => {
                 self.tcp_connect(host, port, telnet).await?;
             }
@@ -181,7 +192,7 @@ impl Services {
         Ok(value)
     }
 
-    fn info(&self, serial: &mut Serial) {
+    fn info(&self, serial: &mut Writer<'_>) {
         let limits = Board::LIMITS;
         let version = env!("CARGO_PKG_VERSION");
         _ = writeln!(serial, "QuarkOS {version} on {}", limits.name);
@@ -198,7 +209,7 @@ impl Services {
         _ = writeln!(serial, "uptime: {} s", Instant::now().as_secs());
     }
 
-    async fn scan(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+    async fn scan(&mut self, serial: &mut Writer<'_>) -> Result<(), Failure> {
         self.radio.may_scan()?;
         let dwell_ms = self.number(NumberKey::WifiDwellMs).await;
         let wifi = self.wifi()?;
@@ -216,7 +227,7 @@ impl Services {
         Ok(())
     }
 
-    async fn list_settings(&mut self, serial: &mut Serial) -> Result<(), Failure> {
+    async fn list_settings(&mut self, serial: &mut Writer<'_>) -> Result<(), Failure> {
         let settings = self.settings()?;
         for &key in Key::ALL {
             _ = write!(serial, "{} = ", key.name());

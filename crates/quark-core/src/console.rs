@@ -203,6 +203,8 @@ pub enum Command<'a> {
     EspNowStatus,
     /// Sends a text to that board: the rest of the line, spaces included.
     EspNowSend(&'a str),
+    /// Sends a command for that board to run, as if it were typed there: the rest of the line.
+    EspNowExec(&'a str),
     /// Opens a connection to `host:port`. `telnet` also answers Telnet option negotiation.
     TcpConnect {
         /// The other side.
@@ -290,6 +292,8 @@ wifi monitor status
                    counters so far
 espnow start       link with the board of the settings, for 30 minutes
 espnow send <text> send it, encrypted
+espnow exec <command>
+                   have it run there, and show the answer
 espnow stop        end the link
 espnow status      peer and messages
 tcp connect <host> <port>
@@ -352,8 +356,12 @@ reboot             restart the board";
         // The text of a message keeps its spaces too.
         if first == "espnow" {
             let (action, text) = word(rest);
-            if action == "send" && !text.is_empty() {
-                return Ok(Some(Self::EspNowSend(text)));
+            if !text.is_empty() {
+                if action == "send" {
+                    return Ok(Some(Self::EspNowSend(text)));
+                } else if action == "exec" {
+                    return Ok(Some(Self::EspNowExec(text)));
+                }
             }
         }
         if first == "tcp" {
@@ -576,6 +584,11 @@ mod tests {
             Ok(Some(Command::EspNowStart))
         );
         assert_eq!(Command::parse(b"espnow send"), Err(CommandError::Unknown));
+        assert_eq!(
+            Command::parse(b"espnow exec wifi status"),
+            Ok(Some(Command::EspNowExec("wifi status")))
+        );
+        assert_eq!(Command::parse(b"espnow exec"), Err(CommandError::Unknown));
         assert_eq!(
             Command::parse(b"tcp connect 192.168.1.10 23"),
             Ok(Some(Command::TcpConnect {

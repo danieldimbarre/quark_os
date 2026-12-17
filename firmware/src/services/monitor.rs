@@ -14,7 +14,7 @@ use quark_core::{
     settings::NumberKey,
 };
 
-use super::{Failure, Services};
+use super::{Failure, Services, Writer};
 
 /// The monitor stops by itself after this long.
 const TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -114,7 +114,7 @@ impl Services {
         Ok(())
     }
 
-    pub(super) fn describe_monitor(&self, serial: &mut Serial) {
+    pub(super) fn describe_monitor(&self, serial: &mut Writer<'_>) {
         match &self.monitor.run {
             Some(run) => {
                 let left = run.stops_at.saturating_duration_since(Instant::now());
