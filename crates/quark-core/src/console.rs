@@ -168,6 +168,12 @@ pub enum Command<'a> {
     Info,
     /// Lists the access points around.
     WifiScan,
+    /// Joins the network named in the settings.
+    WifiConnect,
+    /// Leaves it and stops retrying.
+    WifiDisconnect,
+    /// Shows the connection.
+    WifiStatus,
     /// Shows every setting.
     Settings,
     /// Changes one setting. The value is the rest of the line, spaces included.
@@ -209,6 +215,9 @@ impl<'a> Command<'a> {
     pub const HELP: &str = "help               this list
 info               board, memory and uptime
 wifi scan          access points around
+wifi connect       join the network of the settings
+wifi disconnect    leave it and stop retrying
+wifi status        connection, address and signal
 settings           values kept across restarts
 set <key> <value>  change one of them
 unset <key>        bring one back to its default
@@ -242,6 +251,9 @@ reboot             restart the board";
             [Some("help"), None, ..] => Self::Help,
             [Some("info"), None, ..] => Self::Info,
             [Some("wifi"), Some("scan"), None, _] => Self::WifiScan,
+            [Some("wifi"), Some("connect"), None, _] => Self::WifiConnect,
+            [Some("wifi"), Some("disconnect"), None, _] => Self::WifiDisconnect,
+            [Some("wifi"), Some("status"), None, _] => Self::WifiStatus,
             [Some("settings"), None, ..] => Self::Settings,
             [Some("settings"), Some("reset"), None, _] => Self::SettingsReset,
             [Some("unset"), Some(name), None, _] => Self::Unset(setting(name)?),
@@ -348,6 +360,18 @@ mod tests {
         assert_eq!(Command::parse(b"help"), Ok(Some(Command::Help)));
         assert_eq!(Command::parse(b"  info "), Ok(Some(Command::Info)));
         assert_eq!(Command::parse(b"wifi  scan"), Ok(Some(Command::WifiScan)));
+        assert_eq!(
+            Command::parse(b"wifi connect"),
+            Ok(Some(Command::WifiConnect))
+        );
+        assert_eq!(
+            Command::parse(b"wifi disconnect"),
+            Ok(Some(Command::WifiDisconnect))
+        );
+        assert_eq!(
+            Command::parse(b"wifi status"),
+            Ok(Some(Command::WifiStatus))
+        );
         assert_eq!(Command::parse(b"   "), Ok(None));
     }
 

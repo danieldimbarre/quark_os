@@ -1,14 +1,23 @@
 //! Wi-Fi service.
 
-use esp_hal::{peripherals::WIFI, time::Duration};
+mod station;
+
+use embassy_net::{Runner, Stack, StackResources};
+use esp_hal::{peripherals::WIFI, rng::Rng, time::Duration};
 use esp_radio::wifi::{
-    AuthenticationMethod, ControllerConfig, WifiController,
+    AuthenticationMethod, ControllerConfig, Interface, WifiController,
     scan::{AccessPointInfo, ScanConfig, ScanTypeConfig},
 };
 use quark_core::wifi::{AccessPoint, Bssid, Security, Ssid};
+use static_cell::StaticCell;
+
+pub use station::Address;
 
 /// Most access points kept per scan. Bounds the RAM used in crowded places.
 pub const MAX_ACCESS_POINTS: usize = 32;
+
+/// Sockets the station side can have open. DHCP takes one.
+const STATION_SOCKETS: usize = 3;
 
 /// Result of a scan, strongest signal first.
 pub type ScanResults = heapless::Vec<AccessPoint, MAX_ACCESS_POINTS>;
@@ -21,17 +30,42 @@ pub struct WifiError(#[from] esp_radio::wifi::WifiError);
 /// Owner of the Wi-Fi radio.
 pub struct Wifi {
     controller: WifiController<'static>,
+    station: Stack<'static>,
+}
+
+/// Moves packets between the radio and a network stack. Run each one in its own task.
+pub struct NetRunner(Runner<'static, Interface>);
+
+impl NetRunner {
+    /// Never returns.
+    pub async fn run(mut self) -> ! {
+        self.0.run().await
+    }
 }
 
 impl Wifi {
-    /// Powers the radio on in station mode.
+    /// Powers the radio on in station mode. Call once: the network stacks live in statics.
     ///
     /// # Errors
     ///
     /// Fails when the driver cannot allocate its buffers.
-    pub fn new(peripheral: WIFI<'static>) -> Result<Self, WifiError> {
+    pub fn new(peripheral: WIFI<'static>) -> Result<(Self, NetRunner), WifiError> {
+        static STATION: StaticCell<StackResources<STATION_SOCKETS>> = StaticCell::new();
+
         let controller = WifiController::new(peripheral, ControllerConfig::default())?;
-        Ok(Self { controller })
+        let random = Rng::new();
+        let seed = u64::from(random.random()) << 32 | u64::from(random.random());
+        let (station, runner) = embassy_net::new(
+            Interface::station(),
+            embassy_net::Config::dhcpv4(Default::default()),
+            STATION.init(StackResources::new()),
+            seed,
+        );
+        let wifi = Self {
+            controller,
+            station,
+        };
+        Ok((wifi, NetRunner(runner)))
     }
 
     /// Scans every channel once, listening `dwell_ms` on each, and returns the strongest access

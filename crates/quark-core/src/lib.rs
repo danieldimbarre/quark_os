@@ -7,6 +7,8 @@
 
 pub mod console;
 pub mod limits;
+pub mod radio;
 pub mod settings;
+pub mod station;
 pub mod text;
 pub mod wifi;

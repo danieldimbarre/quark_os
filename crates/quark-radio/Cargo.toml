@@ -19,9 +19,12 @@ esp32c5 = ["esp-hal/esp32c5", "esp-radio/esp32c5"]
 [dependencies]
 quark-core.workspace = true
 
+embassy-net.workspace = true
 esp-hal.workspace = true
 esp-radio = { workspace = true, features = ["wifi"] }
 heapless.workspace = true
+log.workspace = true
+static_cell.workspace = true
 thiserror.workspace = true
 
 [lints]
