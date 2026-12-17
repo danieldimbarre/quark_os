@@ -1,6 +1,8 @@
 //! Project commands. They pick the toolchain, target and features of each board, so nobody has to
 //! remember them.
 
+mod console;
+
 use std::{
     env,
     process::{Command, ExitCode},
@@ -8,6 +10,8 @@ use std::{
 
 const HELP: &str = "\
 Usage: cargo xtask <command> [--board <name>]
+       cargo xtask send [--port <path>] [--seconds <n>] <console command>...
+       cargo xtask listen [--port <path>] [--seconds <n>]
 
 Commands:
   build    Build the release firmware
@@ -15,6 +19,8 @@ Commands:
   clippy   Lint the firmware
   size     Show the memory sections of the release firmware
   test     Run the host tests
+  send     Run commands on the console of the board and print the answers
+  listen   Print what the board logs
   ci       Everything that must pass before a commit, for every board
 
 Boards: s3-n16r8 (default), c5-n16r8";
@@ -110,6 +116,11 @@ fn ci() -> Result {
 
 fn dispatch(args: &[String]) -> Result {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["send", rest @ ..] => return console::send(rest),
+        ["listen", rest @ ..] => return console::listen(rest),
+        _ => {}
+    }
     let (command, board) = match args[..] {
         [command] => (command, "s3-n16r8"),
         [command, "--board", board] => (command, board),
