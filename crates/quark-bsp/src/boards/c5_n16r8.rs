@@ -17,10 +17,12 @@ use esp_hal::{
 };
 use quark_core::limits::{self, ModuleLimits};
 
-use crate::system;
+use crate::{serial, serial::Serial, system};
 
 /// Peripherals the firmware may use on this board.
 pub struct Board {
+    /// Serial port over USB. The logger is already installed on it.
+    pub serial: Serial,
     /// Wi-Fi radio. Shares the antenna with Bluetooth.
     pub wifi: WIFI<'static>,
     /// Mapped external RAM, not part of the heap.
@@ -53,11 +55,12 @@ impl Board {
     /// Brings the board up. Must be called once, first thing in `main`.
     pub fn init() -> Self {
         let p = esp_hal::init(system::config());
-        esp_log::init_usb!(p);
+        let serial = serial::init(p.USB_DEVICE, p.GPIO14, p.GPIO13);
         let psram = Psram::new(p.PSRAM, PsramConfig::default());
         system::start(p.TIMG0);
 
         Self {
+            serial,
             wifi: p.WIFI,
             psram,
             pins: FreePins {

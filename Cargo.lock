@@ -1549,17 +1549,24 @@ dependencies = [
 name = "quark-bsp"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
+ "embedded-io 0.7.1",
  "esp-alloc",
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-log",
  "esp-rtos",
  "quark-core",
+ "static_cell",
 ]
 
 [[package]]
 name = "quark-core"
 version = "0.1.0"
+dependencies = [
+ "heapless",
+ "thiserror",
+]
 
 [[package]]
 name = "quark-firmware"
@@ -1574,7 +1581,9 @@ dependencies = [
  "esp-rtos",
  "log",
  "quark-bsp",
+ "quark-core",
  "quark-radio",
+ "thiserror",
 ]
 
 [[package]]

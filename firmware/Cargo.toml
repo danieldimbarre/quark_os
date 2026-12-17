@@ -21,6 +21,7 @@ board-c5-n16r8 = ["esp-backtrace/esp32c5", "quark-bsp/board-c5-n16r8", "quark-ra
 
 [dependencies]
 quark-bsp.workspace = true
+quark-core.workspace = true
 quark-radio.workspace = true
 
 embassy-executor.workspace = true
@@ -31,6 +32,7 @@ esp-bootloader-esp-idf.workspace = true
 esp-hal.workspace = true
 esp-rtos.workspace = true
 log.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

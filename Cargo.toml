@@ -26,10 +26,13 @@ esp-log = { version = "0.1.0", features = ["log-04"] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["esp-alloc", "log-04", "unstable"] }
 esp-rtos = { version = "0.5.0", features = ["embassy", "esp-alloc", "esp-radio", "log-04"] }
 
+critical-section = "1.2.0"
 embassy-executor = "0.10.0"
 embassy-time = "0.5.2"
+embedded-io = "0.7.1"
 heapless = "0.9.4"
 log = "0.4.35"
+static_cell = "2.1.1"
 thiserror = { version = "2.0.21", default-features = false }
 
 [workspace.lints.rust]

@@ -19,8 +19,8 @@ async fn main(spawner: Spawner) {
     let board = Board::init();
     boot_report::log(&board);
 
-    match tasks::wifi_scan(board.wifi) {
+    match tasks::console(board.serial, board.wifi, board.psram.size()) {
         Ok(task) => spawner.spawn(task),
-        Err(error) => log::error!("wifi scan task not started: {error}"),
+        Err(error) => log::error!("console task not started: {error}"),
     }
 }
