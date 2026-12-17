@@ -6,6 +6,7 @@ The Wi-Fi scan is the reference example. It touches each layer once:
 | --- | --- |
 | Type and formatting, with tests | [quark-core/src/wifi.rs](../crates/quark-core/src/wifi.rs) |
 | Service that owns the radio | [quark-radio/src/wifi.rs](../crates/quark-radio/src/wifi.rs) |
+| Console command | [quark-core/src/console.rs](../crates/quark-core/src/console.rs) |
 | Task that runs it | [firmware/src/tasks.rs](../firmware/src/tasks.rs) |
 
 ## Add a service or feature
@@ -17,7 +18,8 @@ The Wi-Fi scan is the reference example. It touches each layer once:
    functions.
 3. If the board does not hand out the peripheral yet, add it as a field of `Board` in **every** board
    that has it.
-4. Run it from a task in `firmware`, and handle the error there.
+4. Add its console command in `quark-core::console`, run it from a task in `firmware` and return the
+   error to the console.
 5. Run `cargo xtask size` and compare it with the table in
    [hardware-limits.md](hardware-limits.md#memory).
 

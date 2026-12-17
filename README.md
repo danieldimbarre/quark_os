@@ -5,11 +5,11 @@ Bare-metal (`no_std`) Rust firmware for a home-made lab multi-tool, built on
 
 | Board | Module | Status |
 | --- | --- | --- |
-| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Boots, PSRAM and Wi-Fi scan checked on hardware |
+| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Boots, PSRAM, console and Wi-Fi scan checked on hardware |
 | `c5-n16r8` | ESP32-C5-WROOM-1 N16R8 | Compile-checked only, keeps the code portable |
 
-Today the firmware boots, reports the hardware it found and lists nearby Wi-Fi networks every 10
-seconds. What comes next is in the [roadmap](docs/roadmap.md).
+Today the firmware boots, reports the hardware it found and takes commands on the serial port:
+`help`, `info` and `wifi scan`. What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Setup
 
@@ -36,6 +36,13 @@ sudo usermod -aG dialout "$USER"
 cargo xtask build   # build the firmware
 cargo xtask run     # flash it and open the serial monitor
 cargo xtask ci      # format, lints, tests and every board
+```
+
+Drive a running board from the computer, without resetting it (Linux):
+
+```sh
+cargo xtask send help "wifi scan"   # run commands and print the answers
+cargo xtask listen --seconds 20     # print the log
 ```
 
 Connect the native USB port of the board (GPIO19 and GPIO20, usually labelled `USB`): the log uses

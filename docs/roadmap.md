@@ -25,9 +25,12 @@ judging any radio feature by range.
 
 ## Phase 1: inside the chip (current)
 
+Each task is exercised from the serial console without resetting the board (see
+[AGENTS.md](../AGENTS.md#console)).
+
 | Task | Group | Status |
 | --- | --- | --- |
-| 1.1 Serial console | | todo |
+| 1.1 Serial console | | verified (2026-12-17) |
 | 1.2 Settings in flash | | todo |
 | 1.3 Wi-Fi connection | A | todo |
 | 1.4 Wi-Fi access point | A | todo |
@@ -39,11 +42,10 @@ judging any radio feature by range.
 | 1.10 ESP-NOW link | A | todo |
 | 1.11 Light sleep | | todo |
 
-**1.1 Serial console.** Commands over the port that already carries the log: `help`, `info`,
-`wifi scan`. `esp_log::init_usb_split!` returns a blocking receiver: use `UsbSerialJtag::into_async`,
-split it and give the transmitter to `esp_log::init` instead. Parser in `quark-core::console`, with a fixed line
-buffer and tests. Replaces the automatic scan every 10 seconds. Done when an unknown or oversized
-line answers an error and nothing else.
+**1.1 Serial console.** `help`, `info` and `wifi scan` over the port that already carries the log,
+also driven by `cargo xtask send`. The async halves of the USB Serial/JTAG driver are not `Send`,
+which the logger requires, so `quark-bsp::serial` shares a blocking transmitter and the console
+polls the receiver.
 
 **1.2 Settings in flash.** Typed keys in the `nvs` partition. Evaluate `sequential-storage`, which
 spreads wear. Needs `Board` to hand out the flash. Write only when a value changes. Done when a value

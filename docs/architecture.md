@@ -27,8 +27,8 @@ Future crates, created together with their first real content:
 
 ## Start-up
 
-1. `Board::init()` sets the clock, starts the log on USB Serial/JTAG, creates the internal heap and
-   starts the scheduler.
+1. `Board::init()` sets the clock, installs the log on the USB serial port, creates the internal heap
+   and starts the scheduler.
 2. `boot_report::log()` compares the PSRAM found with the limits of the board.
 3. `main` moves each peripheral into the task that owns it.
 
@@ -37,6 +37,9 @@ Future crates, created together with their first real content:
 **Ownership is the arbiter.** A peripheral is a value that moves into one service, so two features
 cannot use it at the same time. Features that share the radio become methods of one service, not two
 services.
+
+**One way in.** The serial console drives every feature: `quark-core::console` reads the line, a task
+in `firmware` runs the command and closes the answer with `ok` or `error: ...`.
 
 **Service and task.** A service (`Wifi`) is a struct with `async` methods, no task and no global
 state. A task in `firmware` owns the service, decides when to call it and handles its errors.
@@ -67,6 +70,7 @@ exports `Board` and `FreePins`. Code outside `quark-bsp` never checks which chip
 | Embassy on `esp-rtos` | Async tasks without one stack each; `esp-radio` needs its scheduler | Blocking code stalls everything |
 | `log`, not `defmt` | Readable in any terminal, works in host tests | Strings use flash, which is plentiful |
 | Log on USB Serial/JTAG | No external converter, frees GPIO43 and GPIO44 | Console must move when USB OTG is in use |
+| Console polls a blocking receiver | The logger needs a `Send` writer and the async halves are not | Up to 10 ms of latency |
 | PSRAM outside the heap | Atomics do not work in PSRAM on Xtensa, and it is slower | Large buffers are placed explicitly |
 | `xtask`, not shell scripts | Same language, no extra tool | None |
 | Pre-release `esp-radio`, pinned | The only version that works with `esp-hal` 1.3 | Review the changelog on upgrade |

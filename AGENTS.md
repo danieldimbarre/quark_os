@@ -25,15 +25,27 @@ cargo test                           # host tests only, a few seconds
 cargo xtask build --board s3-n16r8   # boards: s3-n16r8 (default), c5-n16r8
 cargo xtask size                     # RAM and flash used by each section
 cargo xtask run                      # flash and monitor, only when the user asks for it
+cargo xtask send info "wifi scan"    # run console commands on the board, without resetting it
+cargo xtask listen --seconds 20      # print what the board logs
 ```
 
 Always go through `cargo xtask`: it selects the toolchain, target and features of the board.
 
 `cargo xtask run` needs an interactive terminal. Without one, flash with the `espflash flash` line of
-[.cargo/config.toml](.cargo/config.toml), then read the log with
-`timeout 30 espflash monitor --non-interactive`. That can lose the first lines of the boot, and
-`espflash reset` hangs while another program reads the port.
+[.cargo/config.toml](.cargo/config.toml), then drive the board with `cargo xtask send`. For the boot
+log use `timeout 30 espflash monitor --non-interactive`, which resets the board and can lose the
+first lines. `espflash reset` hangs while another program reads the port.
 Setup of a new machine is in the [README](README.md#setup).
+
+## Console
+
+The serial console is how the board is tested, by people and by programs. A feature is not done
+until it can be driven from it without resetting the board:
+
+- Add the command to `quark-core::console`, with a test, and list it in `Command::HELP`.
+- A command answers zero or more lines, then exactly one `ok` or `error: <reason>` line.
+- A command ends by itself. Something that runs longer has commands to start and stop it, and a
+  time limit.
 
 ## Workflow
 
