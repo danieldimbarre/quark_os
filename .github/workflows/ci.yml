@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          buildtargets: esp32s3
+          # `rust-toolchain.toml` stays in charge: xtask asks for `+esp` when it needs it.
+          override: false
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask ci
