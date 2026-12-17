@@ -9,6 +9,8 @@ pub enum Mode {
     AccessPoint,
     /// Listening to every frame.
     Monitor,
+    /// Linked to another board.
+    EspNow,
 }
 
 impl Mode {
@@ -19,6 +21,7 @@ impl Mode {
             Self::Station => "wifi disconnect",
             Self::AccessPoint => "wifi ap stop",
             Self::Monitor => "wifi monitor stop",
+            Self::EspNow => "espnow stop",
         }
     }
 }

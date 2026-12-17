@@ -10,6 +10,8 @@ use sequential_storage::{
     map::{MapConfig, MapStorage},
 };
 
+use crate::wifi::MacAddress;
+
 /// Longest text a setting holds, in bytes.
 pub const MAX_TEXT: usize = 64;
 /// Room for the largest stored item, its key and the padding to whole flash words.
@@ -30,6 +32,8 @@ pub enum NumberKey {
     ApChannel,
     /// Deauthentication frames within ten seconds that the monitor warns about.
     DeauthFrames,
+    /// Channel of the ESP-NOW link. Both boards use the same.
+    EspNowChannel,
 }
 
 impl NumberKey {
@@ -42,6 +46,7 @@ impl NumberKey {
             Self::ApChannel => 1,
             // A device joining or leaving causes one or two.
             Self::DeauthFrames => 10,
+            Self::EspNowChannel => 1,
         }
     }
 
@@ -54,6 +59,7 @@ impl NumberKey {
             // Allowed in every country.
             Self::ApChannel => 1..=11,
             Self::DeauthFrames => 1..=1000,
+            Self::EspNowChannel => 1..=13,
         }
     }
 }
@@ -69,6 +75,10 @@ pub enum TextKey {
     ApSsid,
     /// Password of the network the board runs. Required: it is never open.
     ApPassword,
+    /// Address of the board at the other end of the ESP-NOW link.
+    EspNowPeer,
+    /// Key both boards encrypt the ESP-NOW link with.
+    EspNowKey,
 }
 
 impl TextKey {
@@ -79,6 +89,8 @@ impl TextKey {
             Self::WifiSsid | Self::ApSsid => 1..=32,
             // WPA2 and WPA3 passphrases.
             Self::WifiPassword | Self::ApPassword => 8..=63,
+            Self::EspNowPeer => 17..=17,
+            Self::EspNowKey => 16..=16,
         }
     }
 }
@@ -102,6 +114,9 @@ impl Key {
         Self::Text(TextKey::ApPassword),
         Self::Number(NumberKey::ApChannel),
         Self::Number(NumberKey::DeauthFrames),
+        Self::Text(TextKey::EspNowPeer),
+        Self::Text(TextKey::EspNowKey),
+        Self::Number(NumberKey::EspNowChannel),
     ];
 
     /// Name typed on the console.
@@ -115,6 +130,9 @@ impl Key {
             Self::Text(TextKey::ApPassword) => "ap.password",
             Self::Number(NumberKey::ApChannel) => "ap.channel",
             Self::Number(NumberKey::DeauthFrames) => "deauth.frames",
+            Self::Text(TextKey::EspNowPeer) => "espnow.peer",
+            Self::Text(TextKey::EspNowKey) => "espnow.key",
+            Self::Number(NumberKey::EspNowChannel) => "espnow.channel",
         }
     }
 
@@ -129,7 +147,7 @@ impl Key {
     pub const fn is_secret(self) -> bool {
         matches!(
             self,
-            Self::Text(TextKey::WifiPassword | TextKey::ApPassword)
+            Self::Text(TextKey::WifiPassword | TextKey::ApPassword | TextKey::EspNowKey)
         )
     }
 
@@ -143,6 +161,9 @@ impl Key {
             Self::Text(TextKey::ApPassword) => 5,
             Self::Number(NumberKey::ApChannel) => 6,
             Self::Number(NumberKey::DeauthFrames) => 7,
+            Self::Text(TextKey::EspNowPeer) => 8,
+            Self::Text(TextKey::EspNowKey) => 9,
+            Self::Number(NumberKey::EspNowChannel) => 10,
         }
     }
 }
@@ -161,6 +182,9 @@ pub enum SettingsError {
     /// The setting takes a number and got something else.
     #[error("the value is not a number from 0 to 65535")]
     NotANumber,
+    /// The setting takes the address of a device.
+    #[error("the value must be a device address like AA:BB:CC:DD:EE:FF")]
+    NotAnAddress,
     /// The text is too short or too long.
     #[error("the value must have {min} to {max} bytes")]
     Length {
@@ -260,6 +284,11 @@ impl<S: MultiwriteNorFlash> Settings<S> {
                         min: *length.start(),
                         max: *length.end(),
                     });
+                }
+                if text == TextKey::EspNowPeer
+                    && !MacAddress::parse(value).is_some_and(MacAddress::is_device)
+                {
+                    return Err(SettingsError::NotAnAddress);
                 }
                 if self.text(text).await? == value {
                     return Ok(());
@@ -510,6 +539,21 @@ mod tests {
             Err(SettingsError::Length { min: 8, max: 63 })
         );
         assert_eq!(ram.writes, 0);
+    }
+
+    #[test]
+    fn takes_only_a_device_as_peer() {
+        let mut ram = Ram::erased();
+        let peer = Key::Text(TextKey::EspNowPeer);
+        for value in [
+            "not an address!!!",
+            "FF:FF:FF:FF:FF:FF",
+            "01:00:5E:00:00:01",
+        ] {
+            assert_eq!(set(&mut ram, peer, value), Err(SettingsError::NotAnAddress));
+        }
+        assert_eq!(ram.writes, 0);
+        set(&mut ram, peer, "A0:85:E3:EA:6F:F8").unwrap();
     }
 
     #[test]

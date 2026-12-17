@@ -1,6 +1,7 @@
 //! What the console commands do. Each radio feature has its own module under `services/`.
 
 mod access_point;
+mod espnow;
 mod monitor;
 mod station;
 
@@ -17,7 +18,7 @@ use quark_core::{
     station::ConnectFailure,
     text::Escaped,
 };
-use quark_radio::wifi::{MonitorError, Wifi, WifiError};
+use quark_radio::wifi::{LinkError, MonitorError, Wifi, WifiError};
 
 /// Why a command did not work. Shown after `error: `.
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +37,10 @@ pub enum Failure {
     Settings(#[from] SettingsError),
     #[error(transparent)]
     Monitor(#[from] MonitorError),
+    #[error(transparent)]
+    Link(#[from] LinkError),
+    #[error("there is no link, send `espnow start` first")]
+    NoLink,
     #[error(transparent)]
     Busy(#[from] Busy),
     #[error("{0} is not set, use `set`")]
@@ -57,6 +62,7 @@ pub struct Services {
     station: station::Station,
     access_point: access_point::AccessPoint,
     monitor: monitor::Monitor,
+    link: espnow::EspNow,
 }
 
 /// Time since start-up, as the state machines of `quark-core` count it.
@@ -83,6 +89,7 @@ impl Services {
             station: station::Station::default(),
             access_point: access_point::AccessPoint::default(),
             monitor: monitor::Monitor::default(),
+            link: espnow::EspNow::default(),
         }
     }
 
@@ -91,6 +98,7 @@ impl Services {
         self.tick_station().await;
         self.tick_access_point().await;
         self.tick_monitor(serial);
+        self.tick_link();
     }
 
     /// Runs one command and writes its answer, without the closing line.
@@ -112,6 +120,10 @@ impl Services {
                 self.describe_monitor(serial);
             }
             Command::MonitorStatus => self.describe_monitor(serial),
+            Command::EspNowStart => self.start_link().await?,
+            Command::EspNowStop => self.stop_link()?,
+            Command::EspNowStatus => self.describe_link(serial),
+            Command::EspNowSend(text) => self.send_message(text).await?,
             Command::Settings => self.list_settings(serial).await?,
             Command::Set(key, value) => self.settings()?.set(key, value).await?,
             Command::Unset(key) => self.settings()?.unset(key).await?,

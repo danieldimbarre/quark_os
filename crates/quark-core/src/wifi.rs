@@ -48,6 +48,31 @@ impl Display for Ssid {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MacAddress(pub [u8; 6]);
 
+impl MacAddress {
+    /// Reads `AA:BB:CC:DD:EE:FF`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.split(':');
+        let mut bytes = [0; 6];
+        for byte in &mut bytes {
+            let part = parts.next().filter(|part| part.len() == 2)?;
+            // `from_str_radix` alone would take a sign.
+            if !part.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+                return None;
+            }
+            *byte = u8::from_str_radix(part, 16).ok()?;
+        }
+        parts.next().is_none().then_some(Self(bytes))
+    }
+
+    /// Whether this is the address of one device, not of a group or of nobody.
+    #[must_use]
+    pub fn is_device(self) -> bool {
+        let [first, ..] = self.0;
+        first & 1 == 0 && self.0 != [0; 6]
+    }
+}
+
 impl Display for MacAddress {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let [a, b, c, d, e, g] = self.0;
@@ -143,6 +168,26 @@ mod tests {
         assert_eq!(ssid("café".as_bytes()).to_string(), "café");
         assert_eq!(ssid(b"a\x1b[2Jb").to_string(), "a\\u{1b}[2Jb");
         assert_eq!(ssid(b"a\xffb").to_string(), "a\u{fffd}b");
+    }
+
+    #[test]
+    fn reads_addresses() {
+        let address = MacAddress([0xde, 0xad, 0xbe, 0xef, 0x00, 0x01]);
+        assert_eq!(MacAddress::parse("DE:AD:BE:EF:00:01"), Some(address));
+        assert_eq!(MacAddress::parse("de:ad:be:ef:00:01"), Some(address));
+        for text in [
+            "",
+            "DE:AD:BE:EF:00",
+            "DE:AD:BE:EF:00:01:02",
+            "DE:AD:BE:EF:0:001",
+            "DE:AD:BE:EF:00:+1",
+            "DE-AD-BE-EF-00-01",
+        ] {
+            assert_eq!(MacAddress::parse(text), None, "{text}");
+        }
+        assert!(address.is_device());
+        assert!(!MacAddress([0xff; 6]).is_device());
+        assert!(!MacAddress([0; 6]).is_device());
     }
 
     #[test]

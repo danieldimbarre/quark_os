@@ -1,6 +1,7 @@
 //! Wi-Fi service.
 
 mod access_point;
+mod espnow;
 mod monitor;
 mod station;
 
@@ -14,6 +15,7 @@ use quark_core::wifi::{AccessPoint, MacAddress, Security, Ssid};
 use static_cell::StaticCell;
 
 pub use access_point::{ACCESS_POINT_ADDRESS, Lease, MAX_CLIENTS};
+pub use espnow::{LinkError, Message};
 pub use monitor::MonitorError;
 pub use station::Address;
 
@@ -41,6 +43,7 @@ pub struct Wifi {
     station: Stack<'static>,
     dhcp: access_point::DhcpServer,
     monitor: monitor::Monitor,
+    link: espnow::Link,
     station_mac: MacAddress,
     access_point_mac: MacAddress,
 }
@@ -101,6 +104,7 @@ impl Wifi {
             station,
             dhcp: access_point::DhcpServer::new(access_point),
             monitor: monitor::Monitor::new(capture_memory),
+            link: espnow::Link::default(),
             station_mac,
             access_point_mac,
         };

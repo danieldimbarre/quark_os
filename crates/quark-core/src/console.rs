@@ -193,6 +193,14 @@ pub enum Command<'a> {
     MonitorStop,
     /// Shows the counters.
     MonitorStatus,
+    /// Starts the link with the board named in the settings.
+    EspNowStart,
+    /// Stops it.
+    EspNowStop,
+    /// Shows it.
+    EspNowStatus,
+    /// Sends a text to that board: the rest of the line, spaces included.
+    EspNowSend(&'a str),
     /// Shows every setting.
     Settings,
     /// Changes one setting. The value is the rest of the line, spaces included.
@@ -248,6 +256,10 @@ wifi monitor start <channel|hop> [pcap]
 wifi monitor stop  stop and show the counters
 wifi monitor status
                    counters so far
+espnow start       link with the board of the settings, for 30 minutes
+espnow send <text> send it, encrypted
+espnow stop        end the link
+espnow status      peer and messages
 settings           values kept across restarts
 set <key> <value>  change one of them
 unset <key>        bring one back to its default
@@ -279,6 +291,14 @@ reboot             restart the board";
             };
         }
 
+        // The text of a message keeps its spaces too.
+        if first == "espnow" {
+            let (action, text) = word(rest);
+            if action == "send" && !text.is_empty() {
+                return Ok(Some(Self::EspNowSend(text)));
+            }
+        }
+
         let mut words = Vec::<&str, MAX_WORDS>::new();
         for word in line.split_ascii_whitespace() {
             words.push(word).map_err(|_| CommandError::Unknown)?;
@@ -298,6 +318,9 @@ reboot             restart the board";
             ["wifi", "monitor", "start", channel, "pcap"] => Self::monitor(channel, true)?,
             ["wifi", "monitor", "stop"] => Self::MonitorStop,
             ["wifi", "monitor", "status"] => Self::MonitorStatus,
+            ["espnow", "start"] => Self::EspNowStart,
+            ["espnow", "stop"] => Self::EspNowStop,
+            ["espnow", "status"] => Self::EspNowStatus,
             ["settings"] => Self::Settings,
             ["settings", "reset"] => Self::SettingsReset,
             ["unset", name] => Self::Unset(setting(name)?),
@@ -471,6 +494,15 @@ mod tests {
             Ok(Some(Command::Unset(ssid)))
         );
         assert_eq!(Command::parse(b"reboot"), Ok(Some(Command::Reboot)));
+        assert_eq!(
+            Command::parse(b"espnow  send  hi  there "),
+            Ok(Some(Command::EspNowSend("hi  there ")))
+        );
+        assert_eq!(
+            Command::parse(b"espnow start"),
+            Ok(Some(Command::EspNowStart))
+        );
+        assert_eq!(Command::parse(b"espnow send"), Err(CommandError::Unknown));
         for line in [&b"set volume 1"[..], b"unset volume"] {
             assert_eq!(Command::parse(line), Err(CommandError::UnknownSetting));
         }
