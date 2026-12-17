@@ -1,4 +1,8 @@
 //! A network of the board, with a DHCP server for the devices that join it.
+//!
+//! The DHCP loop follows `edge_dhcp::io::server::run` (MIT or Apache-2.0), over an `embassy-net`
+//! socket that is polled instead of awaited. Every reply is broadcast: a unicast one stays in the
+//! socket until the device answers ARP, which it may never do, and holds back the next ones.
 
 use core::net::Ipv4Addr;
 
@@ -10,7 +14,7 @@ use embassy_net::{
     Ipv4Cidr, Stack,
     udp::{PacketMetadata, UdpSocket},
 };
-use embassy_time::Instant;
+use embassy_time::{Duration, Instant, with_timeout};
 use esp_radio::wifi::{
     AuthenticationMethodConfig, Config, ap::AccessPointConfig, sta::StationConfig,
 };
@@ -30,6 +34,8 @@ const MESSAGE_BYTES: usize = 768;
 /// Ports of RFC 2131.
 const SERVER_PORT: u16 = 67;
 const CLIENT_PORT: u16 = 68;
+/// Longest wait for room to send a reply.
+const SEND_TIMEOUT: Duration = Duration::from_millis(100);
 
 pub(super) fn address() -> Ipv4Cidr {
     Ipv4Cidr::new(ACCESS_POINT_ADDRESS, 24)
@@ -109,17 +115,11 @@ impl DhcpServer {
                 ip: reply.yiaddr,
             };
 
-            // A device that has no address yet can only hear a broadcast.
-            let destination = if request.ciaddr.is_unspecified() || request.broadcast {
-                Ipv4Addr::BROADCAST
-            } else {
-                request.ciaddr
-            };
             let message = reply.encode(&mut reply_bytes).ok()?;
-            self.socket
-                .send_to(message, (destination, CLIENT_PORT))
-                .await
-                .ok()?;
+            let send = self
+                .socket
+                .send_to(message, (Ipv4Addr::BROADCAST, CLIENT_PORT));
+            with_timeout(SEND_TIMEOUT, send).await.ok()?.ok()?;
             if confirmed {
                 return Some(lease);
             }
