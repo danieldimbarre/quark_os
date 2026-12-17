@@ -1,0 +1,14 @@
+#!/bin/sh
+# Rejects commit subjects that are not "type: Short description".
+subject=$(head -n 1 "$1")
+pattern='^(feat|fix|refactor|chore|docs|test|perf|build|ci|revert): .{1,60}$'
+
+case "$subject" in
+    "Merge "* | "Revert "* | "fixup! "* | "squash! "*) exit 0 ;;
+esac
+
+if ! printf '%s\n' "$subject" | grep -Eq "$pattern"; then
+    echo "Invalid commit subject: $subject" >&2
+    echo "Expected: type: Short description (example: 'feat: Wifi connection')" >&2
+    exit 1
+fi
