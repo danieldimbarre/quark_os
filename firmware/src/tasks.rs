@@ -30,7 +30,7 @@ pub async fn console(mut serial: Serial, mut services: Services) {
 
     loop {
         Timer::after(POLL_INTERVAL).await;
-        services.tick().await;
+        services.tick(&mut serial).await;
 
         let count = serial.read(&mut received);
         for &byte in received.iter().take(count) {

@@ -6,7 +6,7 @@ use embassy_time::{Duration, Instant};
 use log::{info, warn};
 use quark_bsp::Serial;
 use quark_core::{
-    capture::SNAP,
+    capture::{self, Captured, Line, SNAP},
     frame::Header,
     monitor::{Channel, Counters, next_channel},
     radio::Mode,
@@ -18,8 +18,10 @@ use super::{Failure, Services};
 const TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Time on each channel while hopping.
 const HOP_INTERVAL: Duration = Duration::from_millis(300);
-/// Frames read between two looks at the serial port.
+/// Frames counted between two looks at the serial port.
 const FRAMES_PER_TICK: usize = 32;
+/// Frames written out between two looks at it. Fewer: each one is a long line.
+const PCAP_FRAMES_PER_TICK: usize = 8;
 
 /// The packet monitor and what it saw last.
 #[derive(Default)]
@@ -30,14 +32,24 @@ pub struct Monitor {
 
 struct Run {
     channel: Channel,
+    pcap: bool,
     /// Where the radio is now.
     current: u8,
     hop_at: Instant,
     stops_at: Instant,
 }
 
+/// Writes a frame as one line in one piece, so that no log record can split it.
+fn write_frame(serial: &mut Serial, captured: Captured, frame: &[u8]) {
+    let mut line = heapless::String::<{ capture::MAX_LINE + 1 }>::new();
+    // The buffer holds the longest line there is.
+    if writeln!(line, "{}", Line { captured, frame }).is_ok() {
+        serial.write_bytes(line.as_bytes());
+    }
+}
+
 impl Services {
-    pub(super) fn start_monitor(&mut self, channel: Channel) -> Result<(), Failure> {
+    pub(super) fn start_monitor(&mut self, channel: Channel, pcap: bool) -> Result<(), Failure> {
         self.wifi()?;
         self.radio.claim(Mode::Monitor)?;
         let current = channel.first();
@@ -50,6 +62,7 @@ impl Services {
         self.monitor = Monitor {
             run: Some(Run {
                 channel,
+                pcap,
                 current,
                 hop_at: now + HOP_INTERVAL,
                 stops_at: now + TIME_LIMIT,
@@ -64,7 +77,7 @@ impl Services {
             self.radio.release(Mode::Monitor);
             self.wifi()?.stop_monitor()?;
             // What was queued is counted before the report.
-            self.read_frames(usize::MAX);
+            self.read_frames(usize::MAX, None);
         }
         Ok(())
     }
@@ -87,7 +100,7 @@ impl Services {
         }
     }
 
-    pub(super) fn tick_monitor(&mut self) {
+    pub(super) fn tick_monitor(&mut self, serial: &mut Serial) {
         let Some(run) = &mut self.monitor.run else {
             return;
         };
@@ -108,10 +121,15 @@ impl Services {
                 warn!("monitor: channel {}: {error}", run.current);
             }
         }
-        self.read_frames(FRAMES_PER_TICK);
+        if run.pcap {
+            self.read_frames(PCAP_FRAMES_PER_TICK, Some(serial));
+        } else {
+            self.read_frames(FRAMES_PER_TICK, None);
+        }
     }
 
-    fn read_frames(&mut self, limit: usize) {
+    /// Counts queued frames, and writes them to `output` when there is one.
+    fn read_frames(&mut self, limit: usize, mut output: Option<&mut Serial>) {
         let Some(wifi) = self.wifi.as_mut() else {
             return;
         };
@@ -120,8 +138,13 @@ impl Services {
             let Some(captured) = wifi.next_frame(&mut frame) else {
                 break;
             };
-            let header = frame.get(..captured.kept()).and_then(Header::parse);
-            self.monitor.counters.add(header.as_ref());
+            let Some(kept) = frame.get(..captured.kept()) else {
+                continue;
+            };
+            self.monitor.counters.add(Header::parse(kept).as_ref());
+            if let Some(serial) = output.as_deref_mut() {
+                write_frame(serial, captured, kept);
+            }
         }
     }
 }

@@ -182,8 +182,13 @@ pub enum Command<'a> {
     ApStop,
     /// Shows it.
     ApStatus,
-    /// Starts counting the frames of a channel.
-    MonitorStart(Channel),
+    /// Starts counting the frames of a channel, and writes them out when `pcap` is set.
+    MonitorStart {
+        /// Where to listen.
+        channel: Channel,
+        /// Whether every frame goes to the console.
+        pcap: bool,
+    },
     /// Stops it.
     MonitorStop,
     /// Shows the counters.
@@ -238,8 +243,8 @@ wifi status        connection, address and signal
 wifi ap start      run a network of the board, for 30 minutes
 wifi ap stop       stop it
 wifi ap status     its name and clients
-wifi monitor start <channel|hop>
-                   count the frames in the air, for 10 minutes
+wifi monitor start <channel|hop> [pcap]
+                   count the frames in the air for 10 minutes, `pcap` prints them
 wifi monitor stop  stop and show the counters
 wifi monitor status
                    counters so far
@@ -248,6 +253,11 @@ set <key> <value>  change one of them
 unset <key>        bring one back to its default
 settings reset     erase them all
 reboot             restart the board";
+
+    fn monitor(channel: &str, pcap: bool) -> Result<Self, CommandError> {
+        let channel = Channel::parse(channel).ok_or(CommandError::Channel)?;
+        Ok(Self::MonitorStart { channel, pcap })
+    }
 
     /// Reads one line. A blank line is no command.
     ///
@@ -284,9 +294,8 @@ reboot             restart the board";
             ["wifi", "ap", "start"] => Self::ApStart,
             ["wifi", "ap", "stop"] => Self::ApStop,
             ["wifi", "ap", "status"] => Self::ApStatus,
-            ["wifi", "monitor", "start", channel] => {
-                Self::MonitorStart(Channel::parse(channel).ok_or(CommandError::Channel)?)
-            }
+            ["wifi", "monitor", "start", channel] => Self::monitor(channel, false)?,
+            ["wifi", "monitor", "start", channel, "pcap"] => Self::monitor(channel, true)?,
             ["wifi", "monitor", "stop"] => Self::MonitorStop,
             ["wifi", "monitor", "status"] => Self::MonitorStatus,
             ["settings"] => Self::Settings,
@@ -415,11 +424,17 @@ mod tests {
         );
         assert_eq!(
             Command::parse(b"wifi monitor start hop"),
-            Ok(Some(Command::MonitorStart(Channel::Hop)))
+            Ok(Some(Command::MonitorStart {
+                channel: Channel::Hop,
+                pcap: false
+            }))
         );
         assert_eq!(
-            Command::parse(b"wifi monitor start 6"),
-            Ok(Some(Command::MonitorStart(Channel::Fixed(6))))
+            Command::parse(b"wifi monitor start 6 pcap"),
+            Ok(Some(Command::MonitorStart {
+                channel: Channel::Fixed(6),
+                pcap: true
+            }))
         );
         assert_eq!(
             Command::parse(b"wifi monitor start 40"),

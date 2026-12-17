@@ -13,6 +13,7 @@ Usage: cargo xtask <command> [--board <name>]
        cargo xtask send [--port <path>] [--seconds <n>] <console command>...
        cargo xtask secret [--port <path>] <setting>
        cargo xtask listen [--port <path>] [--seconds <n>]
+       cargo xtask capture [--port <path>] [--seconds <n>] <file.pcap> [<channel>|hop]
 
 Commands:
   build    Build the release firmware
@@ -23,6 +24,7 @@ Commands:
   send     Run commands on the console of the board and print the answers
   secret   Type a password without showing it and store it on the board
   listen   Print what the board logs
+  capture  Write what the packet monitor hears to a PCAP file
   ci       Everything that must pass before a commit, for every board
 
 Boards: s3-n16r8 (default), c5-n16r8";
@@ -122,6 +124,7 @@ fn dispatch(args: &[String]) -> Result {
         ["send", rest @ ..] => return console::send(rest),
         ["secret", rest @ ..] => return console::secret(rest),
         ["listen", rest @ ..] => return console::listen(rest),
+        ["capture", rest @ ..] => return console::capture(rest),
         _ => {}
     }
     let (command, board) = match args[..] {

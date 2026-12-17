@@ -87,10 +87,10 @@ impl Services {
     }
 
     /// Work that runs between commands.
-    pub async fn tick(&mut self) {
+    pub async fn tick(&mut self, serial: &mut Serial) {
         self.tick_station().await;
         self.tick_access_point().await;
-        self.tick_monitor();
+        self.tick_monitor(serial);
     }
 
     /// Runs one command and writes its answer, without the closing line.
@@ -106,7 +106,7 @@ impl Services {
             Command::ApStart => self.start_access_point(serial).await?,
             Command::ApStop => self.stop_access_point()?,
             Command::ApStatus => self.describe_access_point(serial),
-            Command::MonitorStart(channel) => self.start_monitor(channel)?,
+            Command::MonitorStart { channel, pcap } => self.start_monitor(channel, pcap)?,
             Command::MonitorStop => {
                 self.stop_monitor()?;
                 self.describe_monitor(serial);

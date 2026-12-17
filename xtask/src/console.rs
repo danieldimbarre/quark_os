@@ -10,7 +10,9 @@ use std::{
 };
 
 use quark_core::{
-    console::{Masked, end_of_answer},
+    capture,
+    console::{ERROR_PREFIX, Masked, end_of_answer},
+    monitor::Channel,
     settings::Key,
 };
 
@@ -176,6 +178,102 @@ fn read_hidden(prompt: &str) -> std::result::Result<String, String> {
     eprintln!();
     read.map_err(|error| format!("cannot read the terminal: {error}"))?;
     Ok(value.trim_end_matches(['\r', '\n']).to_string())
+}
+
+/// Writes what the packet monitor of the board hears to a PCAP file.
+pub fn capture(args: &[&str]) -> Result {
+    const USAGE: &str = "usage: cargo xtask capture [--seconds <n>] <file.pcap> [<channel>|hop]";
+    let options = Options::parse(args)?;
+    let (path, channel) = match *options.rest {
+        [path] => (path, "hop"),
+        [path, channel] => (path, channel),
+        _ => return Err(USAGE.into()),
+    };
+    if Channel::parse(channel).is_none() {
+        return Err(USAGE.into());
+    }
+    let mut pcap = Pcap::create(path)?;
+
+    let mut port = Port::open(options.port)?;
+    port.send_line("")?;
+    port.drain()?;
+    port.send_line(&format!("wifi monitor start {channel} pcap"))?;
+
+    println!("capturing on {channel} for {} s", options.seconds);
+    let end = Instant::now() + Duration::from_secs(options.seconds);
+    while let Some(line) = port.line(end)? {
+        if line.starts_with(ERROR_PREFIX) {
+            return Err(line);
+        }
+        pcap.take(&line)?;
+    }
+
+    // The frames still on their way come before the report.
+    port.send_line("wifi monitor stop")?;
+    let limit = Instant::now() + Duration::from_secs(DEFAULT_SECONDS);
+    let mut stopped = false;
+    loop {
+        let line = port
+            .line(limit)?
+            .ok_or("the board did not answer `wifi monitor stop`")?;
+        if pcap.take(&line)? {
+            continue;
+        }
+        stopped |= line.starts_with("state: off");
+        if stopped {
+            println!("{line}");
+            // The answer to the start may still be in the way: only this one has the report.
+            if end_of_answer(&line).is_some() {
+                break;
+            }
+        }
+    }
+    println!(
+        "{} frame(s) in {path}, {} damaged line(s)",
+        pcap.frames, pcap.damaged
+    );
+    Ok(())
+}
+
+/// A capture file being written.
+struct Pcap<'a> {
+    path: &'a str,
+    file: File,
+    frames: u32,
+    damaged: u32,
+}
+
+impl<'a> Pcap<'a> {
+    fn create(path: &'a str) -> std::result::Result<Self, String> {
+        let mut file =
+            File::create(path).map_err(|error| format!("cannot create {path}: {error}"))?;
+        file.write_all(&capture::file_header())
+            .map_err(|error| format!("cannot write {path}: {error}"))?;
+        Ok(Self {
+            path,
+            file,
+            frames: 0,
+            damaged: 0,
+        })
+    }
+
+    /// Stores the frame of a line. Returns false when the line carries none.
+    fn take(&mut self, line: &str) -> std::result::Result<bool, String> {
+        if !line.starts_with("pcap ") {
+            return Ok(false);
+        }
+        let mut frame = [0; capture::SNAP];
+        let Some(captured) = capture::parse_line(line, &mut frame) else {
+            self.damaged += 1;
+            return Ok(true);
+        };
+        let mut record = [0; capture::RECORD];
+        self.file
+            .write_all(capture::record(captured, &frame, &mut record))
+            .map_err(|error| format!("cannot write {}: {error}", self.path))?;
+        self.frames += 1;
+        Ok(true)
+    }
 }
 
 /// Sends each command and prints its answer. Secrets are printed hidden.
