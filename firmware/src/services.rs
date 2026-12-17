@@ -106,7 +106,7 @@ impl Services {
             Command::ApStart => self.start_access_point(serial).await?,
             Command::ApStop => self.stop_access_point()?,
             Command::ApStatus => self.describe_access_point(serial),
-            Command::MonitorStart { channel, pcap } => self.start_monitor(channel, pcap)?,
+            Command::MonitorStart { channel, pcap } => self.start_monitor(channel, pcap).await?,
             Command::MonitorStop => {
                 self.stop_monitor()?;
                 self.describe_monitor(serial);

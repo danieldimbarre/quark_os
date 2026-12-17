@@ -28,6 +28,8 @@ pub enum NumberKey {
     WifiDwellMs,
     /// Channel of the network the board runs.
     ApChannel,
+    /// Deauthentication frames within ten seconds that the monitor warns about.
+    DeauthFrames,
 }
 
 impl NumberKey {
@@ -38,6 +40,8 @@ impl NumberKey {
             // As in ESP-IDF. The 20 ms default of `esp-radio` can miss access points.
             Self::WifiDwellMs => 120,
             Self::ApChannel => 1,
+            // A device joining or leaving causes one or two.
+            Self::DeauthFrames => 10,
         }
     }
 
@@ -49,6 +53,7 @@ impl NumberKey {
             Self::WifiDwellMs => 20..=1500,
             // Allowed in every country.
             Self::ApChannel => 1..=11,
+            Self::DeauthFrames => 1..=1000,
         }
     }
 }
@@ -96,6 +101,7 @@ impl Key {
         Self::Text(TextKey::ApSsid),
         Self::Text(TextKey::ApPassword),
         Self::Number(NumberKey::ApChannel),
+        Self::Number(NumberKey::DeauthFrames),
     ];
 
     /// Name typed on the console.
@@ -108,6 +114,7 @@ impl Key {
             Self::Text(TextKey::ApSsid) => "ap.ssid",
             Self::Text(TextKey::ApPassword) => "ap.password",
             Self::Number(NumberKey::ApChannel) => "ap.channel",
+            Self::Number(NumberKey::DeauthFrames) => "deauth.frames",
         }
     }
 
@@ -135,6 +142,7 @@ impl Key {
             Self::Text(TextKey::ApSsid) => 4,
             Self::Text(TextKey::ApPassword) => 5,
             Self::Number(NumberKey::ApChannel) => 6,
+            Self::Number(NumberKey::DeauthFrames) => 7,
         }
     }
 }

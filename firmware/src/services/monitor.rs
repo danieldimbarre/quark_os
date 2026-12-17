@@ -1,15 +1,17 @@
 //! `wifi monitor start`, `wifi monitor stop` and `wifi monitor status`.
 
-use core::fmt::Write as _;
+use core::{fmt::Write as _, time::Duration as Uptime};
 
 use embassy_time::{Duration, Instant};
 use log::{info, warn};
 use quark_bsp::Serial;
 use quark_core::{
     capture::{self, Captured, Line, SNAP},
-    frame::Header,
+    deauth::{Detector, WINDOW_SECONDS},
+    frame::{Header, Kind},
     monitor::{Channel, Counters, next_channel},
     radio::Mode,
+    settings::NumberKey,
 };
 
 use super::{Failure, Services};
@@ -28,6 +30,8 @@ const PCAP_FRAMES_PER_TICK: usize = 8;
 pub struct Monitor {
     run: Option<Run>,
     counters: Counters,
+    detector: Detector,
+    alarms: u32,
 }
 
 struct Run {
@@ -48,8 +52,34 @@ fn write_frame(serial: &mut Serial, captured: Captured, frame: &[u8]) {
     }
 }
 
+impl Monitor {
+    fn count(&mut self, header: Option<&Header>, captured: Captured) {
+        self.counters.add(header);
+        let Some(header) = header else {
+            return;
+        };
+        if !matches!(header.kind, Kind::Deauthentication | Kind::Disassociation) {
+            return;
+        }
+        if let Some(count) = self.detector.observe(Uptime::from_micros(captured.micros)) {
+            self.alarms = self.alarms.saturating_add(1);
+            // Addresses are printed as received: they are six bytes, not text.
+            let from = header.transmitter.unwrap_or(header.receiver);
+            warn!(
+                "deauth: {count} frames in {WINDOW_SECONDS} s, the last from {from} to {} on channel {}",
+                header.receiver, captured.channel
+            );
+        }
+    }
+}
+
 impl Services {
-    pub(super) fn start_monitor(&mut self, channel: Channel, pcap: bool) -> Result<(), Failure> {
+    pub(super) async fn start_monitor(
+        &mut self,
+        channel: Channel,
+        pcap: bool,
+    ) -> Result<(), Failure> {
+        let threshold = self.number(NumberKey::DeauthFrames).await;
         self.wifi()?;
         self.radio.claim(Mode::Monitor)?;
         let current = channel.first();
@@ -68,6 +98,8 @@ impl Services {
                 stops_at: now + TIME_LIMIT,
             }),
             counters: Counters::default(),
+            detector: Detector::new(threshold),
+            alarms: 0,
         };
         Ok(())
     }
@@ -95,6 +127,7 @@ impl Services {
             None => _ = writeln!(serial, "state: off"),
         }
         _ = writeln!(serial, "{}", self.monitor.counters);
+        _ = writeln!(serial, "deauth alarms: {}", self.monitor.alarms);
         if let Some(wifi) = &self.wifi {
             _ = writeln!(serial, "dropped: {}", wifi.dropped_frames());
         }
@@ -141,7 +174,7 @@ impl Services {
             let Some(kept) = frame.get(..captured.kept()) else {
                 continue;
             };
-            self.monitor.counters.add(Header::parse(kept).as_ref());
+            self.monitor.count(Header::parse(kept).as_ref(), captured);
             if let Some(serial) = output.as_deref_mut() {
                 write_frame(serial, captured, kept);
             }
