@@ -70,17 +70,18 @@ impl Board {
     pub fn init() -> Self {
         let p = esp_hal::init(system::config());
         esp_log::init_usb!(p);
+        let psram = Psram::new(
+            p.PSRAM,
+            PsramConfig {
+                mode: PsramMode::OctalSpi,
+                ..Default::default()
+            },
+        );
         system::start(p.TIMG0);
 
         Self {
             wifi: p.WIFI,
-            psram: Psram::new(
-                p.PSRAM,
-                PsramConfig {
-                    mode: PsramMode::OctalSpi,
-                    ..Default::default()
-                },
-            ),
+            psram,
             pins: FreePins {
                 gpio1: p.GPIO1,
                 gpio2: p.GPIO2,

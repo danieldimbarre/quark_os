@@ -54,11 +54,12 @@ impl Board {
     pub fn init() -> Self {
         let p = esp_hal::init(system::config());
         esp_log::init_usb!(p);
+        let psram = Psram::new(p.PSRAM, PsramConfig::default());
         system::start(p.TIMG0);
 
         Self {
             wifi: p.WIFI,
-            psram: Psram::new(p.PSRAM, PsramConfig::default()),
+            psram,
             pins: FreePins {
                 gpio0: p.GPIO0,
                 gpio1: p.GPIO1,
