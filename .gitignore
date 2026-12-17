@@ -1,0 +1,7 @@
+/target/
+*.bin
+*.elf
+*.map
+.env
+.vscode/
+.idea/
