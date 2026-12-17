@@ -15,7 +15,7 @@ use esp_radio::wifi::{
     AuthenticationMethodConfig, Config, ap::AccessPointConfig, sta::StationConfig,
 };
 use log::warn;
-use quark_core::wifi::Bssid;
+use quark_core::wifi::MacAddress;
 use static_cell::StaticCell;
 
 use super::{Wifi, WifiError};
@@ -39,7 +39,7 @@ pub(super) fn address() -> Ipv4Cidr {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lease {
     /// The device.
-    pub device: Bssid,
+    pub device: MacAddress,
     /// Its address.
     pub ip: Ipv4Addr,
 }
@@ -105,7 +105,7 @@ impl DhcpServer {
                 .any(|option| option == DhcpOption::MessageType(MessageType::Ack));
             let device = <[u8; 6]>::try_from(reply.chaddr.get(..6)?).ok()?;
             let lease = Lease {
-                device: Bssid(device),
+                device: MacAddress(device),
                 ip: reply.yiaddr,
             };
 

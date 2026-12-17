@@ -10,7 +10,7 @@ use esp_radio::wifi::{
     AuthenticationMethod, ControllerConfig, Interface, WifiController,
     scan::{AccessPointInfo, ScanConfig, ScanTypeConfig},
 };
-use quark_core::wifi::{AccessPoint, Bssid, Security, Ssid};
+use quark_core::wifi::{AccessPoint, MacAddress, Security, Ssid};
 use static_cell::StaticCell;
 
 pub use access_point::{ACCESS_POINT_ADDRESS, Lease, MAX_CLIENTS};
@@ -41,8 +41,8 @@ pub struct Wifi {
     station: Stack<'static>,
     dhcp: access_point::DhcpServer,
     monitor: monitor::Monitor,
-    station_mac: Bssid,
-    access_point_mac: Bssid,
+    station_mac: MacAddress,
+    access_point_mac: MacAddress,
 }
 
 /// Moves packets between the radio and a network stack. Run each one in its own task.
@@ -74,8 +74,8 @@ impl Wifi {
         // The driver hands out each interface once, and panics on a second request.
         let station_interface = Interface::station();
         let access_point_interface = Interface::access_point();
-        let station_mac = Bssid(station_interface.mac_address());
-        let access_point_mac = Bssid(access_point_interface.mac_address());
+        let station_mac = MacAddress(station_interface.mac_address());
+        let access_point_mac = MacAddress(access_point_interface.mac_address());
 
         let seed = || u64::from(random.random()) << 32 | u64::from(random.random());
         let (station, station_runner) = embassy_net::new(
@@ -110,13 +110,13 @@ impl Wifi {
 
     /// Address of the station interface, which other boards use to reach this one.
     #[must_use]
-    pub const fn station_mac(&self) -> Bssid {
+    pub const fn station_mac(&self) -> MacAddress {
         self.station_mac
     }
 
     /// Address of the access point interface.
     #[must_use]
-    pub const fn access_point_mac(&self) -> Bssid {
+    pub const fn access_point_mac(&self) -> MacAddress {
         self.access_point_mac
     }
 
@@ -146,7 +146,7 @@ impl Wifi {
 fn access_point(info: &AccessPointInfo) -> Option<AccessPoint> {
     Some(AccessPoint {
         ssid: Ssid::new(info.ssid.as_bytes())?,
-        bssid: Bssid(info.bssid),
+        bssid: MacAddress(info.bssid),
         channel: info.channel,
         rssi_dbm: info.signal_strength,
         security: info.auth_method.map_or(Security::Other, security),

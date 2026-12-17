@@ -1,6 +1,6 @@
 //! The MAC header of an 802.11 frame. Every byte here came over the air.
 
-use crate::wifi::Bssid;
+use crate::wifi::MacAddress;
 
 /// What a frame is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,9 +74,9 @@ pub struct Header {
     /// What the frame is for.
     pub kind: Kind,
     /// Who it is addressed to.
-    pub receiver: Bssid,
+    pub receiver: MacAddress,
     /// Who sent it. Short control frames do not say.
-    pub transmitter: Option<Bssid>,
+    pub transmitter: Option<MacAddress>,
     /// Why a device was thrown out. A protected frame hides it.
     pub reason: Option<u16>,
 }
@@ -100,7 +100,7 @@ impl Header {
         }
         let address = |at: usize| {
             let bytes = frame.get(at..at.checked_add(6)?)?;
-            <[u8; 6]>::try_from(bytes).ok().map(Bssid)
+            <[u8; 6]>::try_from(bytes).ok().map(MacAddress)
         };
         let kind = match (control >> 2 & 0b11, control >> 4) {
             (0, 0..=3) => Kind::Association,
@@ -171,8 +171,8 @@ mod tests {
     fn reads_a_deauthentication() {
         let header = Header::parse(&frame(0xc0, 0, &[7, 0])).unwrap();
         assert_eq!(header.kind, Kind::Deauthentication);
-        assert_eq!(header.receiver, Bssid(TO));
-        assert_eq!(header.transmitter, Some(Bssid(FROM)));
+        assert_eq!(header.receiver, MacAddress(TO));
+        assert_eq!(header.transmitter, Some(MacAddress(FROM)));
         assert_eq!(header.reason, Some(7));
     }
 

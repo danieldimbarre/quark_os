@@ -44,11 +44,11 @@ impl Display for Ssid {
     }
 }
 
-/// MAC address of an access point.
+/// Address of a network interface. An access point calls its own the BSSID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Bssid(pub [u8; 6]);
+pub struct MacAddress(pub [u8; 6]);
 
-impl Display for Bssid {
+impl Display for MacAddress {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let [a, b, c, d, e, g] = self.0;
         write!(f, "{a:02X}:{b:02X}:{c:02X}:{d:02X}:{e:02X}:{g:02X}")
@@ -94,7 +94,7 @@ pub struct AccessPoint {
     /// Network name.
     pub ssid: Ssid,
     /// MAC address.
-    pub bssid: Bssid,
+    pub bssid: MacAddress,
     /// Primary channel.
     pub channel: u8,
     /// Signal strength.
@@ -149,7 +149,7 @@ mod tests {
     fn access_point_is_one_aligned_line() {
         let access_point = AccessPoint {
             ssid: ssid(b"lab"),
-            bssid: Bssid([0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]),
+            bssid: MacAddress([0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]),
             channel: 6,
             rssi_dbm: -42,
             security: Security::Wpa2,

@@ -114,7 +114,7 @@ mod tests {
     use std::string::ToString;
 
     use super::*;
-    use crate::wifi::Bssid;
+    use crate::wifi::MacAddress;
 
     #[test]
     fn reads_channels() {
@@ -136,7 +136,7 @@ mod tests {
     fn counts_by_kind() {
         let header = |kind| Header {
             kind,
-            receiver: Bssid([0; 6]),
+            receiver: MacAddress([0; 6]),
             transmitter: None,
             reason: None,
         };
