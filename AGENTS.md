@@ -28,6 +28,11 @@ cargo xtask run                      # flash and monitor, only when the user ask
 ```
 
 Always go through `cargo xtask`: it selects the toolchain, target and features of the board.
+
+`cargo xtask run` needs an interactive terminal. Without one, flash with the `espflash flash` line of
+[.cargo/config.toml](.cargo/config.toml), then read the log with
+`timeout 30 espflash monitor --non-interactive`. That can lose the first lines of the boot, and
+`espflash reset` hangs while another program reads the port.
 Setup of a new machine is in the [README](README.md#setup).
 
 ## Workflow
