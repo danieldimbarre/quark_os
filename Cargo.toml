@@ -60,3 +60,13 @@ debug = 2
 lto = "fat"
 opt-level = "s"
 overflow-checks = true
+
+# Both crates run code while the flash is suspended and require level 2 or 3. With "s" the firmware
+# links, but it can lock up at run time.
+[profile.dev.package]
+esp-hal.opt-level = 2
+esp-radio.opt-level = 2
+
+[profile.release.package]
+esp-hal.opt-level = 2
+esp-radio.opt-level = 2
