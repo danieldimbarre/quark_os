@@ -1,0 +1,28 @@
+[package]
+name = "quark-radio"
+description = "Wi-Fi and Bluetooth services on top of esp-radio."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+bench = false
+
+[features]
+esp32s3 = ["esp-hal/esp32s3", "esp-radio/esp32s3"]
+esp32c5 = ["esp-hal/esp32c5", "esp-radio/esp32c5"]
+
+[dependencies]
+quark-core.workspace = true
+
+esp-hal.workspace = true
+esp-radio = { workspace = true, features = ["wifi"] }
+heapless.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
