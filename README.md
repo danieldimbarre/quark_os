@@ -1,0 +1,48 @@
+# QuarkOS
+
+Bare-metal (`no_std`) Rust firmware for a home-made lab multi-tool, built on
+[esp-hal](https://github.com/esp-rs/esp-hal) and [Embassy](https://embassy.dev).
+
+| Board | Module | Status |
+| --- | --- | --- |
+| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Compiles, first boot on hardware pending |
+| `c5-n16r8` | ESP32-C5-WROOM-1 N16R8 | Compile-checked only, keeps the code portable |
+
+Today the firmware boots, reports the hardware it found and lists nearby Wi-Fi networks every 10
+seconds. What comes next is in the [roadmap](docs/roadmap.md).
+
+## Setup
+
+Linux or macOS, with [rustup](https://rustup.rs):
+
+```sh
+cargo install espup espflash --locked
+espup install --targets esp32s3
+git config core.hooksPath .githooks
+```
+
+`espup` provides the Xtensa toolchain of the ESP32-S3. The toolchain for the host and the ESP32-C5
+is installed by rustup on the first build.
+
+## Use
+
+```sh
+cargo xtask build   # build the firmware
+cargo xtask run     # flash it and open the serial monitor
+cargo xtask ci      # format, lints, tests and every board
+```
+
+Connect the native USB port of the board (GPIO19 and GPIO20, usually labelled `USB`): the log uses
+the USB Serial/JTAG peripheral, not the UART port.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): crates, boundaries and decisions
+- [Hardware limits](docs/hardware-limits.md): pins, memory, power and radio
+- [Extending](docs/extending.md): how to add a service, a driver or a board
+- [References](docs/references.md): where to find each driver in the projects we learn from
+- [Agent instructions](AGENTS.md): rules for contributors, human or not
+
+## License
+
+[AGPL-3.0-or-later](LICENSE). Ported code is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
