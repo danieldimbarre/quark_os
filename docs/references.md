@@ -28,7 +28,7 @@ TentacleOS, `B` is `src` in Bruce, `E` is `examples` in esp-hal.
 | Channel usage | | `T5/Applications/wifi/signal_monitor.c` | `B/modules/wifi/channel_analyzer.cpp` |
 | Clients and probes | | `T5/Applications/wifi/client_scanner.c`, `probe_monitor.c` | `B/modules/wifi/clients.cpp` |
 | Deauth detector | | `T5/Applications/wifi/deauther_detector.c` | `B/modules/wifi/jam_detect.cpp` |
-| BLE scan | `E/ble/scanner` | `T5/Applications/bluetooth/ble_scanner.c` | `B/modules/ble/ble_common.cpp` |
+| BLE scan | `E/ble/scanner`, with Wi-Fi: `E/wifi/embassy_coex` | `T5/Applications/bluetooth/ble_scanner.c` | `B/modules/ble/ble_common.cpp` |
 | BLE tracker detector | | `T5/Applications/bluetooth/tracker_detector.c` | |
 | GATT explorer | `E/ble/bas_peripheral` | `T5/Applications/bluetooth/gatt_explorer.c` | `B/modules/ble/ble_common.cpp` |
 | BLE keyboard | | `T5/Applications/bluetooth/ble_hid_keyboard.c` | `B/modules/badusb_ble` |

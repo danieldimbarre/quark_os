@@ -35,8 +35,9 @@ The module exposes 36 GPIOs and 27 are free. `FreePins` contains only those.
 | 35, 36, 37 | Octal PSRAM, inside the module | **Never** |
 | 22 to 25, 26 to 34 | Do not exist, or not exposed by the module | Never |
 
-GPIO1 to GPIO18 go low for about 60 us at power-up. Do not wire them straight to something that must
-not trigger, such as a relay or a transmitter: add a pull resistor.
+GPIO1 to GPIO18 are driven low for about 60 us at power-up, and GPIO18 is also driven high. A pull
+resistor does not prevent it. Control relays, transmitters and anything that must not trigger by
+itself from GPIO21, 38 to 42, 47 or 48.
 
 ### Memory
 
@@ -51,10 +52,11 @@ Measured with `cargo xtask size` (release, 2026-12-17):
 
 | Build | Code in RAM | Statics, with 64 KiB of heap | Free SRAM, used as main stack | Flash |
 | --- | --- | --- | --- | --- |
-| Wi-Fi scan (current) | 47 KiB | 90 KiB | 197 KiB | about 0.45 MiB |
-| Wi-Fi, BLE, sniffer and ESP-NOW (trial build) | 69 KiB | 104 KiB | 160 KiB | about 0.63 MiB |
+| Wi-Fi scan (current) | 48 KiB | 90 KiB | 195 KiB | 0.46 MiB |
+| Wi-Fi, BLE, sniffer and ESP-NOW (trial build) | 71 KiB | 104 KiB | 158 KiB | 0.65 MiB |
 
-Another 64 KiB of heap is reclaimed from the bootloader after start-up, so the radio has 128 KiB.
+Another 64 KiB of heap is reclaimed from the bootloader after start-up, so the radio has 128 KiB. These figures are
+fixed at build time: the heap the radio really uses is only known on the board.
 
 Rules:
 

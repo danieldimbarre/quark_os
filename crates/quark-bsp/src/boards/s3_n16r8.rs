@@ -6,7 +6,8 @@
 //! - GPIO19, GPIO20: USB D- and D+.
 //! - GPIO35, GPIO36, GPIO37: wired to the octal PSRAM inside the module.
 //!
-//! GPIO43 prints the ROM boot log on every reset. GPIO1 to GPIO18 glitch low for 60 us at power-up.
+//! GPIO43 prints the ROM boot log on every reset. GPIO1 to GPIO18 are driven for
+//! 60 us at power-up: keep them away from relays and transmitters.
 
 use esp_hal::{
     peripherals::{
