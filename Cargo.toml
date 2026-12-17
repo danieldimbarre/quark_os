@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "firmware"]
+members = ["crates/*", "firmware", "xtask"]
 # Plain `cargo build` / `cargo test` only touch what runs on the host.
-default-members = ["crates/quark-core"]
+default-members = ["crates/quark-core", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
