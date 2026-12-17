@@ -18,10 +18,10 @@ working on the board by the user or in a serial log).
 **0.3 Antenna.** On the first boot the board heard only 1 of the 7 networks in 2.4 GHz that the
 computer beside it listed. With a phone hotspot 3 m away, the board read -58 dBm and the computer
 -54 dBm (median of 6 samples), so the antenna works. Every network the board missed then read
--87 dBm or weaker on the computer. A scan dwell of 120 ms per channel, instead of 20 ms, was tried
-and changed nothing. Position matters: one network went from -95 to -76 dBm between two
-measurements on the same day, so keep the antenna end of the module clear of metal and cables before
-judging any radio feature by range.
+-87 dBm or weaker on the computer. Position matters: one network went from -95 to -76 dBm between
+two measurements on the same day, so keep the antenna end of the module clear of metal and cables
+before judging any radio feature by range. The scan dwell matters too, though one scan of each did
+not show it: six scans found 3 to 4 networks with 120 ms per channel and 2 to 3 with 20 ms.
 
 ## Phase 1: inside the chip (current)
 
@@ -31,7 +31,7 @@ Each task is exercised from the serial console without resetting the board (see
 | Task | Group | Status |
 | --- | --- | --- |
 | 1.1 Serial console | | verified (2026-12-17) |
-| 1.2 Settings in flash | | todo |
+| 1.2 Settings in flash | | verified (2026-12-17) |
 | 1.3 Wi-Fi connection | A | todo |
 | 1.4 Wi-Fi access point | A | todo |
 | 1.5 Wi-Fi packet monitor | A | todo |
@@ -47,13 +47,16 @@ also driven by `cargo xtask send`. The async halves of the USB Serial/JTAG drive
 which the logger requires, so `quark-bsp::serial` shares a blocking transmitter and the console
 polls the receiver.
 
-**1.2 Settings in flash.** Typed keys in the `nvs` partition. Evaluate `sequential-storage`, which
-spreads wear. Needs `Board` to hand out the flash. Write only when a value changes. Done when a value
-survives a reset and a corrupted partition falls back to defaults.
+**1.2 Settings in flash.** `settings`, `set <key> <value>` and `settings reset` on the console; the
+first key is `wifi.dwell_ms`. Logic and tests in `quark-core::settings`, over `sequential-storage`
+8.0.2 (MIT or Apache-2.0), in the `nvs` partition. Checked on the board: a value survives `reboot`
+and a hardware reset, and a partition filled with noise or zeros gives the defaults and takes new
+values.
 
 **1.3 Wi-Fi connection.** `Wifi::connect` with DHCP through `embassy-net`, reconnect with increasing
 delay. Credentials come from the console or the settings, never from the source code. Never log the
-password.
+password. It needs text settings, and the password hidden both in the console echo and in the line
+that `cargo xtask send` prints. The flash is not encrypted: stored credentials can be read from it.
 
 **1.4 Wi-Fi access point.** Own network with WPA2 and a DHCP server, to configure the device from a
 phone. At most 4 clients.

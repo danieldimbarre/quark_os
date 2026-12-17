@@ -41,6 +41,10 @@ services.
 **One way in.** The serial console drives every feature: `quark-core::console` reads the line, a task
 in `firmware` runs the command and closes the answer with `ok` or `error: ...`.
 
+**Settings.** `quark-core::settings` holds the keys, their limits and the store, generic over the
+flash, so it is tested on the host. `quark-bsp` hands it the `nvs` partition. A write stops the whole
+program while the flash is busy: write on a command, never periodically.
+
 **Service and task.** A service (`Wifi`) is a struct with `async` methods, no task and no global
 state. A task in `firmware` owns the service, decides when to call it and handles its errors.
 

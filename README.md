@@ -9,7 +9,7 @@ Bare-metal (`no_std`) Rust firmware for a home-made lab multi-tool, built on
 | `c5-n16r8` | ESP32-C5-WROOM-1 N16R8 | Compile-checked only, keeps the code portable |
 
 Today the firmware boots, reports the hardware it found and takes commands on the serial port:
-`help`, `info` and `wifi scan`. What comes next is in the [roadmap](docs/roadmap.md).
+`help`, `info`, `wifi scan`, settings kept in flash (`settings`, `set`) and `reboot`. What comes next is in the [roadmap](docs/roadmap.md).
 
 ## Setup
 
@@ -42,6 +42,7 @@ Drive a running board from the computer, without resetting it (Linux):
 
 ```sh
 cargo xtask send help "wifi scan"   # run commands and print the answers
+cargo xtask send "set wifi.dwell_ms 200" "wifi scan"
 cargo xtask listen --seconds 20     # print the log
 ```
 

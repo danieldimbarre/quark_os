@@ -25,6 +25,12 @@ The Wi-Fi scan is the reference example. It touches each layer once:
 
 When `tasks.rs` gets its second task, move each task to its own file under `firmware/src/tasks/`.
 
+## Add a setting
+
+Add a variant to `Key` in [quark-core/src/settings.rs](../crates/quark-core/src/settings.rs) with its
+name, default, accepted range and a flash identifier that was never used, then read it where it takes
+effect. The console lists and changes it without further work.
+
 ## Add a driver for an external chip
 
 Not before phase 3 of the [roadmap](roadmap.md).
