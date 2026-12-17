@@ -4,7 +4,7 @@ Files ported from other projects. Add a row in the same commit that ports the co
 
 | File | Origin | Commit | License |
 | --- | --- | --- | --- |
-| None yet | | | |
+| `crates/quark-radio/src/wifi/access_point.rs`, the DHCP loop | [edge-dhcp](https://github.com/sysgrok/edge-net) `io::server::run` | 0.8.1 | MIT or Apache-2.0 |
 
 Projects QuarkOS may port from:
 

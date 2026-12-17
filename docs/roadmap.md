@@ -32,14 +32,14 @@ Each task is exercised from the serial console without resetting the board (see
 | --- | --- | --- |
 | 1.1 Serial console | | verified (2026-12-17) |
 | 1.2 Settings in flash | | verified (2026-12-17) |
-| 1.3 Wi-Fi connection | A | todo |
-| 1.4 Wi-Fi access point | A | todo |
-| 1.5 Wi-Fi packet monitor | A | todo |
-| 1.6 Deauth detector | A | todo |
+| 1.3 Wi-Fi connection | A | built |
+| 1.4 Wi-Fi access point | A | built |
+| 1.5 Wi-Fi packet monitor | A | verified (2026-12-17) |
+| 1.6 Deauth detector | A | built |
 | 1.7 BLE scan | B | todo |
 | 1.8 BLE explorer and keyboard | B | todo |
 | 1.9 USB keyboard and Ducky scripts | C | todo |
-| 1.10 ESP-NOW link | A | todo |
+| 1.10 ESP-NOW link | A | built |
 | 1.11 Light sleep | | todo |
 | 1.12 Modem sleep (Wi-Fi power save) | | todo |
 | 1.13 Deep sleep with timer wake | | todo |
@@ -72,22 +72,32 @@ first key is `wifi.dwell_ms`. Logic and tests in `quark-core::settings`, over `s
 and a hardware reset, and a partition filled with noise or zeros gives the defaults and takes new
 values.
 
-**1.3 Wi-Fi connection.** `Wifi::connect` with DHCP through `embassy-net`, reconnect with increasing
-delay. Credentials come from the console or the settings, never from the source code. Never log the
-password. It needs text settings, and the password hidden both in the console echo and in the line
-that `cargo xtask send` prints. The flash is not encrypted: stored credentials can be read from it.
+**1.3 Wi-Fi connection.** `wifi connect`, `wifi disconnect` and `wifi status`, with DHCP through
+`embassy-net`. The network is the settings `wifi.ssid` and `wifi.password`; type the password with
+`cargo xtask secret wifi.password`. Retries wait 1 s, doubling up to 60 s, and stop after three
+rejections in a row. The console waits during an attempt, up to 18 s, and `wifi connect` up to 10 s more for the address. The flash is not encrypted:
+stored credentials can be read from it. Checked on the board, with a network that does not exist:
+errors, retries and `wifi disconnect`. Not yet: joining a real network, its address and a wrong
+password.
 
-**1.4 Wi-Fi access point.** Own network with WPA2 and a DHCP server, to configure the device from a
-phone. At most 4 clients.
+**1.4 Wi-Fi access point.** `wifi ap start`, `stop` and `status`: a WPA2 network on `ap.channel`, at
+most 4 clients, off after 30 minutes. `ap.password` is required and the name is `ap.ssid` or
+`QuarkOS-XXXX`. The board is 192.168.4.1 and hands out addresses with `edge-dhcp` 0.8.1 (MIT or
+Apache-2.0), without a gateway, so a phone keeps using its mobile data. Checked: the computer sees
+the network, with WPA2. Not yet: a device joining and getting an address.
 
-**1.5 Wi-Fi packet monitor.** Feature `sniffer` of `esp-radio`. Passive only. The receive callback
-runs in the driver: copy a bounded header to a channel, count what is dropped, return. Parse in
-`quark-core` (evaluate the `ieee80211` crate). Fixed channel and channel hopping, counters by frame
-type, then PCAP output over USB. Large buffers go to PSRAM: this task creates the explicit PSRAM
-allocator.
+**1.5 Wi-Fi packet monitor.** `wifi monitor start <channel|hop> [pcap]`, `stop` and `status`, passive,
+for 10 minutes. `cargo xtask capture file.pcap 6` writes a PCAP file with radiotap headers. 256
+bytes of each frame are kept, in a queue of 256 KiB of PSRAM; what does not fit is counted as
+dropped. The header parser is `quark-core::frame`: the few fields needed did not justify the
+`ieee80211` crate. Checked on the board: counts on busy and quiet channels, hopping, and a capture of
+399 frames in 8 s with no damaged line. The file was checked by script, not opened in Wireshark.
 
-**1.6 Deauth detector.** Uses 1.5: warns when deauthentication frames exceed a rate. Threshold logic
-in `quark-core`, with tests.
+**1.6 Deauth detector.** The monitor warns when `deauth.frames` (default 10) deauthentication or
+disassociation frames arrive within 10 s. Threshold logic in `quark-core::deauth`, with tests.
+Checked: the warning, with a temporary build that counted beacons instead. Not yet: a real
+deauthentication frame. To try: `set deauth.frames 1`, monitor the channel of your own network and
+turn Wi-Fi off on a phone joined to it.
 
 **1.7 BLE scan.** New `ble` service in `quark-radio`, with the features `ble` and `coex`. A trial
 build of scan, Wi-Fi, sniffer and ESP-NOW together already linked for the ESP32-S3 with
@@ -103,7 +113,12 @@ user. Then act as an HID keyboard, sharing the script parser with 1.9.
 must move to UART0 or stop while the keyboard is active: decide before coding. A script only runs
 after an explicit command. Not available on the ESP32-C5.
 
-**1.10 ESP-NOW link.** Encrypted messages between two QuarkOS devices.
+**1.10 ESP-NOW link.** `espnow start`, `send <text>`, `stop` and `status`. The settings are
+`espnow.peer` (the address `info` shows on the other board), `espnow.key` (16 characters) and
+`espnow.channel`. Messages go to that peer only, encrypted with the key; broadcasts and other senders
+are dropped. Off after 30 minutes. It is not known whether the driver drops an unencrypted frame that
+carries the peer's address, so treat a message as untrusted. Checked with one board: errors, and no
+acknowledgement from an absent peer. Not yet: anything that needs a second board.
 
 **1.11 Light sleep.** Automatic sleep between radio events. The USB log keeps the chip awake, so this
 needs a setting that moves the log to UART0.
@@ -175,6 +190,12 @@ The RTC is the chip's own clock, so it keeps time across deep sleep (1.13).
 **1.30 ESP-NOW file and command transfer.** Send or receive a file, or a console command, over the
 link of 1.10. The receiver limits the size before it allocates or writes anything, and checks a hash
 at the end before it keeps the file.
+
+### Ideas, not scheduled
+
+- A configuration page served by the access point, to set the device up from a phone.
+- Join the network of the settings at start-up.
+- Restart instead of halting on a panic, so that a session driven from the computer survives it.
 
 ## Phase 2: ESP32-C5
 

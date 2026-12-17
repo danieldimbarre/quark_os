@@ -27,6 +27,8 @@ cargo xtask size                     # RAM and flash used by each section
 cargo xtask run                      # flash and monitor, only when the user asks for it
 cargo xtask send info "wifi scan"    # run console commands on the board, without resetting it
 cargo xtask listen --seconds 20      # print what the board logs
+cargo xtask capture out.pcap 6       # save what the packet monitor hears
+cargo xtask secret wifi.password     # for the user: asks for a password on their terminal
 ```
 
 Always go through `cargo xtask`: it selects the toolchain, target and features of the board.

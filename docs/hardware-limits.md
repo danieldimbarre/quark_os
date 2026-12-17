@@ -52,11 +52,13 @@ Measured with `cargo xtask size` (release, 2026-12-17):
 
 | Build | Code in RAM | Statics, with 64 KiB of heap | Free SRAM, used as main stack | Flash |
 | --- | --- | --- | --- | --- |
-| Console, settings and Wi-Fi scan (current) | 50 KiB | 91 KiB | 191 KiB | 0.49 MiB |
+| Console, settings and Wi-Fi: station, access point, monitor, ESP-NOW (current) | 50 KiB | 99 KiB | 183 KiB | 0.60 MiB |
 | Wi-Fi, BLE, sniffer and ESP-NOW (trial build) | 71 KiB | 104 KiB | 158 KiB | 0.65 MiB |
 
 Another 64 KiB of heap is reclaimed from the bootloader after start-up, so the radio has 128 KiB. These figures are
-fixed at build time: the heap the radio really uses is only known on the board.
+fixed at build time: the heap the radio really uses is only known on the board. Measured there with
+`info`: 80 KiB free with Wi-Fi started, 76 KiB with the access point running. The monitor queues its
+frames in 256 KiB of PSRAM.
 
 Rules:
 
@@ -90,6 +92,9 @@ Rules:
 | Bluetooth LE only | No Bluetooth Classic: no audio, no serial profile |
 | One radio and one antenna | Wi-Fi and Bluetooth take turns. A sniffer loses packets while BLE is active |
 | One channel at a time | Changing channel drops the Wi-Fi connection. The access point follows the station's channel |
+| One mode at a time, by choice | Connection, access point, monitor and ESP-NOW exclude each other |
+| Access point | 4 clients, channels 1 to 11 |
+| ESP-NOW message | 250 bytes. The console line limits it to 116 |
 | Sub-GHz, NFC, 125 kHz, infrared | Not in the chip: they need external modules (roadmap phase 3) |
 
 ## ESP32-C5-WROOM-1 N16R8

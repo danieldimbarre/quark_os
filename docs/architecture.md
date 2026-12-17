@@ -30,7 +30,8 @@ Future crates, created together with their first real content:
 1. `Board::init()` sets the clock, installs the log on the USB serial port, creates the internal heap
    and starts the scheduler.
 2. `boot_report::log()` compares the PSRAM found with the limits of the board.
-3. `main` moves each peripheral into the task that owns it.
+3. `main` builds the services, spawns one task for each network stack and one for the console, which
+   owns the services.
 
 ## Patterns
 
@@ -45,8 +46,17 @@ in `firmware` runs the command and closes the answer with `ok` or `error: ...`.
 flash, so it is tested on the host. `quark-bsp` hands it the `nvs` partition. A write stops the whole
 program while the flash is busy: write on a command, never periodically.
 
-**Service and task.** A service (`Wifi`) is a struct with `async` methods, no task and no global
-state. A task in `firmware` owns the service, decides when to call it and handles its errors.
+**Service and task.** A service (`Wifi`) is a struct with methods, no task of its own. The console
+task owns every service: it runs the commands and, between them, the `tick_*` methods that retry a
+connection, answer DHCP, read captured frames and enforce time limits. One owner means no locks and
+no driver event lost between tasks; the price is that the console waits while the board joins a
+network.
+
+**One mode at a time.** `quark-core::radio` says who holds the radio: a connection, the access point,
+the monitor or the ESP-NOW link. A command that needs it meanwhile answers how to free it.
+
+**Once means once.** `esp-radio` hands out each network interface, the sniffer and ESP-NOW a single
+time and panics on a second request, so the service creates them once and keeps them.
 
 **Talking between tasks.** Use `embassy_sync` channels or signals created in `firmware` and passed as
 arguments. No global mutable state.
@@ -74,6 +84,8 @@ exports `Board` and `FreePins`. Code outside `quark-bsp` never checks which chip
 | Embassy on `esp-rtos` | Async tasks without one stack each; `esp-radio` needs its scheduler | Blocking code stalls everything |
 | `log`, not `defmt` | Readable in any terminal, works in host tests | Strings use flash, which is plentiful |
 | Log on USB Serial/JTAG | No external converter, frees GPIO43 and GPIO44 | Console must move when USB OTG is in use |
+| Own 802.11 header parser | Only type, addresses and reason are needed | Bodies are not decoded |
+| Captured frames as text lines | One port carries the log, the console and the captures | Twice the bytes: a busy channel drops frames |
 | Console polls a blocking receiver | The logger needs a `Send` writer and the async halves are not | Up to 10 ms of latency |
 | PSRAM outside the heap | Atomics do not work in PSRAM on Xtensa, and it is slower | Large buffers are placed explicitly |
 | `xtask`, not shell scripts | Same language, no extra tool | None |

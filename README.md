@@ -5,11 +5,23 @@ Bare-metal (`no_std`) Rust firmware for a home-made lab multi-tool, built on
 
 | Board | Module | Status |
 | --- | --- | --- |
-| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Boots, PSRAM, console and Wi-Fi scan checked on hardware |
+| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Boots, PSRAM, console, Wi-Fi scan and packet monitor checked on hardware |
 | `c5-n16r8` | ESP32-C5-WROOM-1 N16R8 | Compile-checked only, keeps the code portable |
 
-Today the firmware boots, reports the hardware it found and takes commands on the serial port:
-`help`, `info`, `wifi scan`, settings kept in flash (`settings`, `set`) and `reboot`. What comes next is in the [roadmap](docs/roadmap.md).
+Today the firmware boots, reports the hardware it found and takes commands on the serial port
+(`help` lists them):
+
+| Commands | What they do |
+| --- | --- |
+| `wifi scan`, `wifi connect`, `wifi status` | Find networks and join one, with DHCP and retries |
+| `wifi ap start` | Run a WPA2 network of the board, with addresses for who joins |
+| `wifi monitor start` | Count or capture the frames in the air, and warn about deauthentication |
+| `espnow start`, `espnow send` | Exchange encrypted messages with a second board |
+| `settings`, `set`, `unset` | Values kept in flash |
+| `info`, `reboot` | The board itself |
+
+The radio does one of these at a time. What is not verified on hardware yet, and what comes next, is
+in the [roadmap](docs/roadmap.md).
 
 ## Setup
 
@@ -44,7 +56,11 @@ Drive a running board from the computer, without resetting it (Linux):
 cargo xtask send help "wifi scan"   # run commands and print the answers
 cargo xtask send "set wifi.dwell_ms 200" "wifi scan"
 cargo xtask listen --seconds 20     # print the log
+cargo xtask secret wifi.password    # type a password: it is not shown nor kept in the shell history
+cargo xtask capture --seconds 30 air.pcap 6   # what the monitor hears on channel 6
 ```
+
+A capture holds addresses and traffic of the networks around: keep it out of the repository.
 
 Connect the native USB port of the board (GPIO19 and GPIO20, usually labelled `USB`): the log uses
 the USB Serial/JTAG peripheral, not the UART port.
