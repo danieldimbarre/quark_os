@@ -11,7 +11,8 @@ use log::{error, info, warn};
 use quark_bsp::{Board, Serial, SettingsFlash};
 use quark_core::{
     console::{Command, CommandError, ERROR_PREFIX, Input, LineEditor, MAX_LINE, OK},
-    settings::{Key, Settings, SettingsError},
+    settings::{Key, NumberKey, Settings, SettingsError},
+    text::Escaped,
 };
 use quark_radio::wifi::{Wifi, WifiError};
 
@@ -126,7 +127,7 @@ impl Services {
         }
     }
 
-    async fn run(&mut self, command: Command, serial: &mut Serial) -> Result<(), Failure> {
+    async fn run(&mut self, command: Command<'_>, serial: &mut Serial) -> Result<(), Failure> {
         // Writing to the port cannot fail: without a host the text is dropped.
         match command {
             Command::Help => _ = writeln!(serial, "{}", Command::HELP),
@@ -134,6 +135,7 @@ impl Services {
             Command::WifiScan => self.scan(serial).await?,
             Command::Settings => self.list_settings(serial).await?,
             Command::Set(key, value) => self.settings()?.set(key, value).await?,
+            Command::Unset(key) => self.settings()?.unset(key).await?,
             Command::SettingsReset => self.settings()?.erase().await?,
             Command::Reboot => {}
         }
@@ -147,11 +149,11 @@ impl Services {
         self.settings.as_mut().ok_or(Failure::NoSettings)
     }
 
-    /// The stored value, or the default when the store cannot give one.
-    async fn setting(&mut self, key: Key) -> u16 {
+    /// The stored number, or the default when the store cannot give one.
+    async fn number(&mut self, key: NumberKey) -> u16 {
         match self.settings.as_mut() {
-            Some(settings) => settings.get(key).await.unwrap_or_else(|error| {
-                warn!("{}: {error}", key.name());
+            Some(settings) => settings.number(key).await.unwrap_or_else(|error| {
+                warn!("{}: {error}", Key::Number(key).name());
                 key.default_value()
             }),
             None => key.default_value(),
@@ -173,7 +175,7 @@ impl Services {
     }
 
     async fn scan(&mut self, serial: &mut Serial) -> Result<(), Failure> {
-        let dwell_ms = self.setting(Key::WifiDwellMs).await;
+        let dwell_ms = self.number(NumberKey::WifiDwellMs).await;
         let wifi = self.wifi.as_mut().ok_or(Failure::NoWifi)?;
         let started = Instant::now();
         let access_points = wifi.scan(dwell_ms).await?;
@@ -192,15 +194,24 @@ impl Services {
     async fn list_settings(&mut self, serial: &mut Serial) -> Result<(), Failure> {
         let settings = self.settings()?;
         for &key in Key::ALL {
-            let value = settings.get(key).await?;
-            let range = key.range();
-            _ = writeln!(
-                serial,
-                "{} = {value} ({} to {})",
-                key.name(),
-                range.start(),
-                range.end()
-            );
+            _ = write!(serial, "{} = ", key.name());
+            match key {
+                Key::Number(number) => {
+                    let value = settings.number(number).await?;
+                    let range = number.range();
+                    _ = writeln!(serial, "{value} ({} to {})", range.start(), range.end());
+                }
+                Key::Text(text) => {
+                    let value = settings.text(text).await?;
+                    _ = if value.is_empty() {
+                        writeln!(serial, "(not set)")
+                    } else if key.is_secret() {
+                        writeln!(serial, "(set)")
+                    } else {
+                        writeln!(serial, "{}", Escaped(value.as_bytes()))
+                    };
+                }
+            }
         }
         Ok(())
     }

@@ -1,6 +1,8 @@
 //! Wi-Fi domain types, free of any radio driver.
 
-use core::fmt::{self, Display, Formatter, Write as _};
+use core::fmt::{self, Display, Formatter};
+
+use crate::text::Escaped;
 
 /// Network name: up to 32 arbitrary bytes, not necessarily UTF-8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,19 +40,7 @@ impl Display for Ssid {
         if self.is_hidden() {
             return f.write_str("<hidden>");
         }
-        for chunk in self.as_bytes().utf8_chunks() {
-            for character in chunk.valid().chars() {
-                if character.is_control() {
-                    write!(f, "{}", character.escape_default())?;
-                } else {
-                    f.write_char(character)?;
-                }
-            }
-            if !chunk.invalid().is_empty() {
-                f.write_char(char::REPLACEMENT_CHARACTER)?;
-            }
-        }
-        Ok(())
+        Escaped(self.as_bytes()).fmt(f)
     }
 }
 

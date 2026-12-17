@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use quark_core::console::end_of_answer;
+use quark_core::console::{Masked, end_of_answer};
 
 use crate::Result;
 
@@ -145,10 +145,12 @@ pub fn send(args: &[&str]) -> Result {
 
     let mut failed = 0;
     for command in options.rest {
-        println!("> {command}");
+        // The board echoes a secret hidden, and it is never printed here either.
+        let shown = Masked(command).to_string();
+        println!("> {shown}");
         port.send_line(command)?;
         let deadline = Instant::now() + Duration::from_secs(options.seconds);
-        let mut echo = Some(*command);
+        let mut echo = Some(shown);
         loop {
             let line = port
                 .line(deadline)?

@@ -8,4 +8,5 @@
 pub mod console;
 pub mod limits;
 pub mod settings;
+pub mod text;
 pub mod wifi;

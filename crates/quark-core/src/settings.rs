@@ -3,40 +3,32 @@
 use core::ops::RangeInclusive;
 
 use embedded_storage_async::nor_flash::MultiwriteNorFlash;
+use heapless::{String, Vec};
 use sequential_storage::{
     Error as StoreError,
     cache::{Cache, Uncached},
     map::{MapConfig, MapStorage},
 };
 
+/// Longest text a setting holds, in bytes.
+pub const MAX_TEXT: usize = 64;
 /// Room for the largest stored item, its key and the padding to whole flash words.
-const BUFFER_BYTES: usize = 32;
+const BUFFER_BYTES: usize = 128;
 
-/// A setting the firmware knows.
+/// Value of a text setting. Empty while it is not set.
+pub type TextValue = String<MAX_TEXT>;
+
+/// Bytes of a stored value.
+type Stored = Vec<u8, MAX_TEXT>;
+
+/// A setting that holds a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Key {
+pub enum NumberKey {
     /// Time a Wi-Fi scan listens on each channel, in milliseconds.
     WifiDwellMs,
 }
 
-impl Key {
-    /// Every setting, in the order they are listed.
-    pub const ALL: &[Self] = &[Self::WifiDwellMs];
-
-    /// Name typed on the console.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::WifiDwellMs => "wifi.dwell_ms",
-        }
-    }
-
-    /// The setting with this name.
-    #[must_use]
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|key| key.name() == name)
-    }
-
+impl NumberKey {
     /// Value used while nothing is stored.
     #[must_use]
     pub const fn default_value(self) -> u16 {
@@ -54,11 +46,74 @@ impl Key {
             Self::WifiDwellMs => 20..=1500,
         }
     }
+}
+
+/// A setting that holds a text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextKey {
+    /// Name of the network to join.
+    WifiSsid,
+    /// Password of that network. Not set for an open one.
+    WifiPassword,
+}
+
+impl TextKey {
+    /// Accepted lengths, in bytes.
+    #[must_use]
+    pub const fn length(self) -> RangeInclusive<usize> {
+        match self {
+            Self::WifiSsid => 1..=32,
+            // WPA2 and WPA3 passphrases.
+            Self::WifiPassword => 8..=63,
+        }
+    }
+}
+
+/// Any setting, as named on the console.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// A number.
+    Number(NumberKey),
+    /// A text.
+    Text(TextKey),
+}
+
+impl Key {
+    /// Every setting, in the order they are listed.
+    pub const ALL: &[Self] = &[
+        Self::Number(NumberKey::WifiDwellMs),
+        Self::Text(TextKey::WifiSsid),
+        Self::Text(TextKey::WifiPassword),
+    ];
+
+    /// Name typed on the console.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Number(NumberKey::WifiDwellMs) => "wifi.dwell_ms",
+            Self::Text(TextKey::WifiSsid) => "wifi.ssid",
+            Self::Text(TextKey::WifiPassword) => "wifi.password",
+        }
+    }
+
+    /// The setting with this name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|key| key.name() == name)
+    }
+
+    /// Whether the value must never be shown.
+    #[must_use]
+    pub const fn is_secret(self) -> bool {
+        matches!(self, Self::Text(TextKey::WifiPassword))
+    }
 
     /// Identifier in flash. Never reuse one for another setting.
     const fn id(self) -> u8 {
         match self {
-            Self::WifiDwellMs => 1,
+            Self::Number(NumberKey::WifiDwellMs) => 1,
+            Self::Text(TextKey::WifiSsid) => 2,
+            Self::Text(TextKey::WifiPassword) => 3,
         }
     }
 }
@@ -73,6 +128,17 @@ pub enum SettingsError {
         min: u16,
         /// Largest accepted value.
         max: u16,
+    },
+    /// The setting takes a number and got something else.
+    #[error("the value is not a number from 0 to 65535")]
+    NotANumber,
+    /// The text is too short or too long.
+    #[error("the value must have {min} to {max} bytes")]
+    Length {
+        /// Fewest bytes accepted.
+        min: usize,
+        /// Most bytes accepted.
+        max: usize,
     },
     /// The flash region cannot hold a store.
     #[error("the settings region is too small")]
@@ -106,49 +172,88 @@ impl<S: MultiwriteNorFlash> Settings<S> {
         })
     }
 
-    /// The stored value, or the default when there is none.
+    /// The stored number, or the default when there is none.
     ///
     /// # Errors
     ///
     /// Fails when the flash does.
-    pub async fn get(&mut self, key: Key) -> Result<u16, SettingsError> {
-        let mut buffer = [0; BUFFER_BYTES];
-        match self.store.fetch_item::<u16>(&mut buffer, &key.id()).await {
+    pub async fn number(&mut self, key: NumberKey) -> Result<u16, SettingsError> {
+        let stored = self.fetch(Key::Number(key)).await?;
+        let value = stored
+            .and_then(|bytes| <[u8; 2]>::try_from(bytes.as_slice()).ok())
+            .map(u16::from_le_bytes)
             // A firmware with another range may have written it.
-            Ok(Some(value)) if key.range().contains(&value) => Ok(value),
-            Ok(_) => Ok(key.default_value()),
-            Err(error) => {
-                self.recover(error).await?;
-                Ok(key.default_value())
+            .filter(|value| key.range().contains(value));
+        Ok(value.unwrap_or(key.default_value()))
+    }
+
+    /// The stored text, empty when there is none.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the flash does.
+    pub async fn text(&mut self, key: TextKey) -> Result<TextValue, SettingsError> {
+        let stored = self.fetch(Key::Text(key)).await?;
+        let value = stored
+            .filter(|bytes| key.length().contains(&bytes.len()))
+            .and_then(|bytes| String::from_utf8(bytes).ok());
+        Ok(value.unwrap_or_default())
+    }
+
+    /// Stores a value written as text. Nothing is written when it is already the current one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the setting does not accept the value or the flash fails.
+    pub async fn set(&mut self, key: Key, value: &str) -> Result<(), SettingsError> {
+        match key {
+            Key::Number(number) => {
+                let value: u16 = value
+                    .trim_ascii()
+                    .parse()
+                    .map_err(|_| SettingsError::NotANumber)?;
+                let range = number.range();
+                if !range.contains(&value) {
+                    return Err(SettingsError::OutOfRange {
+                        min: *range.start(),
+                        max: *range.end(),
+                    });
+                }
+                if self.number(number).await? == value {
+                    return Ok(());
+                }
+                self.store(key, &value.to_le_bytes()).await
+            }
+            Key::Text(text) => {
+                let length = text.length();
+                if !length.contains(&value.len()) {
+                    return Err(SettingsError::Length {
+                        min: *length.start(),
+                        max: *length.end(),
+                    });
+                }
+                if self.text(text).await? == value {
+                    return Ok(());
+                }
+                self.store(key, value.as_bytes()).await
             }
         }
     }
 
-    /// Stores a value. Nothing is written when it is already the current one.
+    /// Brings one setting back to its default.
     ///
     /// # Errors
     ///
-    /// Fails when the value is out of range or the flash fails.
-    pub async fn set(&mut self, key: Key, value: u16) -> Result<(), SettingsError> {
-        let range = key.range();
-        if !range.contains(&value) {
-            return Err(SettingsError::OutOfRange {
-                min: *range.start(),
-                max: *range.end(),
-            });
-        }
-        if self.get(key).await? == value {
+    /// Fails when the flash does.
+    pub async fn unset(&mut self, key: Key) -> Result<(), SettingsError> {
+        if self.fetch(key).await?.is_none() {
             return Ok(());
         }
         let mut buffer = [0; BUFFER_BYTES];
-        if let Err(error) = self.store.store_item(&mut buffer, &key.id(), &value).await {
-            self.recover(error).await?;
-            self.store
-                .store_item(&mut buffer, &key.id(), &value)
-                .await
-                .map_err(|_| SettingsError::Flash)?;
+        match self.store.remove_item(&mut buffer, &key.id()).await {
+            Ok(()) => Ok(()),
+            Err(error) => self.recover(error).await,
         }
-        Ok(())
     }
 
     /// Forgets every stored value.
@@ -168,9 +273,33 @@ impl<S: MultiwriteNorFlash> Settings<S> {
         core::mem::take(&mut self.was_reset)
     }
 
+    async fn fetch(&mut self, key: Key) -> Result<Option<Stored>, SettingsError> {
+        let mut buffer = [0; BUFFER_BYTES];
+        match self.store.fetch_item::<&[u8]>(&mut buffer, &key.id()).await {
+            // Something longer than any value is not one of ours.
+            Ok(stored) => Ok(stored.and_then(|bytes| Stored::from_slice(bytes).ok())),
+            Err(error) => {
+                self.recover(error).await?;
+                Ok(None)
+            }
+        }
+    }
+
+    async fn store(&mut self, key: Key, value: &[u8]) -> Result<(), SettingsError> {
+        let mut buffer = [0; BUFFER_BYTES];
+        if let Err(error) = self.store.store_item(&mut buffer, &key.id(), &value).await {
+            self.recover(error).await?;
+            self.store
+                .store_item(&mut buffer, &key.id(), &value)
+                .await
+                .map_err(|_| SettingsError::Flash)?;
+        }
+        Ok(())
+    }
+
     async fn recover(&mut self, error: StoreError<S::Error>) -> Result<(), SettingsError> {
         match error {
-            // A few small keys cannot fill the region, so `FullStorage` also means it holds data
+            // A few small values cannot fill the region, so `FullStorage` also means it holds data
             // that is not a store: random bytes read as empty but take no new item.
             StoreError::FullStorage
             | StoreError::Corrupted { .. }
@@ -276,45 +405,101 @@ mod tests {
         }
     }
 
-    const KEY: Key = Key::WifiDwellMs;
+    const DWELL: NumberKey = NumberKey::WifiDwellMs;
+    const KEY: Key = Key::Number(DWELL);
+    const SSID: Key = Key::Text(TextKey::WifiSsid);
+    const PASSWORD: Key = Key::Text(TextKey::WifiPassword);
 
     fn open(ram: &mut Ram) -> Settings<&mut Ram> {
         Settings::new(ram).unwrap()
     }
 
+    fn number(ram: &mut Ram) -> u16 {
+        block_on(open(ram).number(DWELL)).unwrap()
+    }
+
+    fn text(ram: &mut Ram, key: TextKey) -> TextValue {
+        block_on(open(ram).text(key)).unwrap()
+    }
+
+    fn set(ram: &mut Ram, key: Key, value: &str) -> Result<(), SettingsError> {
+        block_on(open(ram).set(key, value))
+    }
+
     #[test]
     fn an_empty_region_gives_the_defaults_without_writing() {
         let mut ram = Ram::erased();
-        assert_eq!(block_on(open(&mut ram).get(KEY)), Ok(KEY.default_value()));
+        assert_eq!(number(&mut ram), DWELL.default_value());
+        assert_eq!(text(&mut ram, TextKey::WifiSsid), "");
+        block_on(open(&mut ram).unset(SSID)).unwrap();
         assert_eq!(ram.writes, 0);
     }
 
     #[test]
-    fn a_value_survives_a_restart() {
+    fn values_survive_a_restart() {
         let mut ram = Ram::erased();
-        block_on(open(&mut ram).set(KEY, 300)).unwrap();
-        assert_eq!(block_on(open(&mut ram).get(KEY)), Ok(300));
+        set(&mut ram, KEY, "300").unwrap();
+        set(&mut ram, SSID, "My phone ").unwrap();
+        set(&mut ram, PASSWORD, "correct horse battery").unwrap();
+        assert_eq!(number(&mut ram), 300);
+        assert_eq!(text(&mut ram, TextKey::WifiSsid), "My phone ");
+        assert_eq!(
+            text(&mut ram, TextKey::WifiPassword),
+            "correct horse battery"
+        );
     }
 
     #[test]
-    fn writes_only_when_the_value_changes() {
+    fn writes_only_when_a_value_changes() {
         let mut ram = Ram::erased();
-        block_on(open(&mut ram).set(KEY, KEY.default_value())).unwrap();
+        set(&mut ram, KEY, "120").unwrap();
         assert_eq!(ram.writes, 0);
 
-        block_on(open(&mut ram).set(KEY, 300)).unwrap();
+        set(&mut ram, KEY, "300").unwrap();
+        set(&mut ram, SSID, "lab").unwrap();
         let writes = ram.writes;
-        block_on(open(&mut ram).set(KEY, 300)).unwrap();
+        set(&mut ram, KEY, " 300 ").unwrap();
+        set(&mut ram, SSID, "lab").unwrap();
         assert_eq!(ram.writes, writes);
     }
 
     #[test]
-    fn rejects_a_value_out_of_range() {
+    fn rejects_values_a_setting_does_not_take() {
         let mut ram = Ram::erased();
-        let expected = Err(SettingsError::OutOfRange { min: 20, max: 1500 });
-        assert_eq!(block_on(open(&mut ram).set(KEY, 19)), expected);
-        assert_eq!(block_on(open(&mut ram).set(KEY, 1501)), expected);
+        let range = Err(SettingsError::OutOfRange { min: 20, max: 1500 });
+        assert_eq!(set(&mut ram, KEY, "19"), range);
+        assert_eq!(set(&mut ram, KEY, "1501"), range);
+        for value in ["fast", "-1", "65536", "1 2"] {
+            assert_eq!(set(&mut ram, KEY, value), Err(SettingsError::NotANumber));
+        }
+        assert_eq!(
+            set(&mut ram, SSID, "a network name of thirty-three by"),
+            Err(SettingsError::Length { min: 1, max: 32 })
+        );
+        assert_eq!(
+            set(&mut ram, PASSWORD, "short"),
+            Err(SettingsError::Length { min: 8, max: 63 })
+        );
         assert_eq!(ram.writes, 0);
+    }
+
+    #[test]
+    fn unset_brings_back_one_default() {
+        let mut ram = Ram::erased();
+        set(&mut ram, KEY, "300").unwrap();
+        set(&mut ram, PASSWORD, "password1").unwrap();
+        block_on(open(&mut ram).unset(PASSWORD)).unwrap();
+        assert_eq!(text(&mut ram, TextKey::WifiPassword), "");
+        assert_eq!(number(&mut ram), 300);
+    }
+
+    #[test]
+    fn reads_a_number_stored_as_an_integer() {
+        let mut ram = Ram::erased();
+        let mut settings = open(&mut ram);
+        let mut buffer = [0; BUFFER_BYTES];
+        block_on(settings.store.store_item(&mut buffer, &KEY.id(), &300_u16)).unwrap();
+        assert_eq!(block_on(settings.number(DWELL)), Ok(300));
     }
 
     #[test]
@@ -329,20 +514,22 @@ mod tests {
         }
 
         let mut settings = open(&mut ram);
-        assert_eq!(block_on(settings.get(KEY)), Ok(KEY.default_value()));
-        block_on(settings.set(KEY, 300)).unwrap();
+        assert_eq!(block_on(settings.number(DWELL)), Ok(DWELL.default_value()));
+        block_on(settings.set(KEY, "300")).unwrap();
         assert!(settings.take_reset());
         assert!(!settings.take_reset());
-        assert_eq!(block_on(settings.get(KEY)), Ok(300));
+        assert_eq!(block_on(settings.number(DWELL)), Ok(300));
     }
 
     #[test]
-    fn erase_brings_back_the_defaults() {
+    fn erase_brings_back_every_default() {
         let mut ram = Ram::erased();
         let mut settings = open(&mut ram);
-        block_on(settings.set(KEY, 300)).unwrap();
+        block_on(settings.set(KEY, "300")).unwrap();
+        block_on(settings.set(SSID, "lab")).unwrap();
         block_on(settings.erase()).unwrap();
-        assert_eq!(block_on(settings.get(KEY)), Ok(KEY.default_value()));
+        assert_eq!(block_on(settings.number(DWELL)), Ok(DWELL.default_value()));
+        assert_eq!(block_on(settings.text(TextKey::WifiSsid)).unwrap(), "");
     }
 
     #[test]
@@ -376,11 +563,19 @@ mod tests {
     }
 
     #[test]
-    fn names_are_found() {
-        for &key in Key::ALL {
+    fn names_and_identifiers_are_unique() {
+        for (index, &key) in Key::ALL.iter().enumerate() {
             assert_eq!(Key::from_name(key.name()), Some(key));
-            assert!(key.range().contains(&key.default_value()));
+            assert!(
+                Key::ALL
+                    .iter()
+                    .skip(index + 1)
+                    .all(|other| other.id() != key.id())
+            );
+            if let Key::Number(number) = key {
+                assert!(number.range().contains(&number.default_value()));
+            }
         }
-        assert_eq!(Key::from_name("wifi.password"), None);
+        assert_eq!(Key::from_name("wifi.pasword"), None);
     }
 }

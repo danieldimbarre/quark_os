@@ -3,6 +3,8 @@
 //! The console is also how programs drive the board, so every answer ends with exactly one line that
 //! is either [`OK`] or starts with [`ERROR_PREFIX`].
 
+use core::fmt::{self, Display, Formatter, Write as _};
+
 use heapless::Vec;
 
 use crate::settings::Key;
@@ -21,6 +23,37 @@ pub fn end_of_answer(line: &str) -> Option<bool> {
         Some(true)
     } else {
         line.starts_with(ERROR_PREFIX).then_some(false)
+    }
+}
+
+/// Where the secret of a line starts, when the line sets a value that must not be shown.
+///
+/// A name that is not a setting counts as secret: it may be a password key with a typo.
+#[must_use]
+pub fn secret_start(line: &[u8]) -> Option<usize> {
+    let rest = line.trim_ascii_start().strip_prefix(b"set")?;
+    if !rest.first()?.is_ascii_whitespace() {
+        return None;
+    }
+    let rest = rest.trim_ascii_start();
+    let (name, value) = rest.split_at_checked(rest.iter().position(u8::is_ascii_whitespace)?)?;
+    let secret = core::str::from_utf8(name)
+        .ok()
+        .and_then(Key::from_name)
+        .is_none_or(Key::is_secret);
+    secret.then(|| line.len() - value.trim_ascii_start().len())
+}
+
+/// A command line that is safe to print: a secret value shows as one `*` per character.
+#[derive(Debug, Clone, Copy)]
+pub struct Masked<'a>(pub &'a str);
+
+impl Display for Masked<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let start = secret_start(self.0.as_bytes()).unwrap_or(self.0.len());
+        let (shown, secret) = self.0.split_at_checked(start).unwrap_or(("", self.0));
+        f.write_str(shown)?;
+        secret.chars().try_for_each(|_| f.write_char('*'))
     }
 }
 
@@ -82,12 +115,24 @@ impl LineEditor {
             (_, 0x00..=0x1f) => {}
             _ => {
                 if self.line.push(byte).is_ok() {
-                    return Input::Echo(byte);
+                    return self.echo(byte);
                 }
                 self.overflowed = true;
             }
         }
         Input::Ignored
+    }
+
+    /// Echo of the byte that just joined the line.
+    fn echo(&self, byte: u8) -> Input<'_> {
+        if secret_start(&self.line).is_none_or(|start| self.line.len() <= start) {
+            Input::Echo(byte)
+        } else if byte & 0xc0 == 0x80 {
+            // One `*` per character, so that erasing one matches.
+            Input::Ignored
+        } else {
+            Input::Echo(b'*')
+        }
     }
 
     fn finish(&mut self) -> Input<'_> {
@@ -116,7 +161,7 @@ impl LineEditor {
 
 /// Command typed on the console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Command {
+pub enum Command<'a> {
     /// Lists the commands.
     Help,
     /// Shows the board and its memory.
@@ -125,8 +170,10 @@ pub enum Command {
     WifiScan,
     /// Shows every setting.
     Settings,
-    /// Changes one setting.
-    Set(Key, u16),
+    /// Changes one setting. The value is the rest of the line, spaces included.
+    Set(Key, &'a str),
+    /// Brings one setting back to its default.
+    Unset(Key),
     /// Brings every setting back to its default.
     SettingsReset,
     /// Restarts the board.
@@ -145,19 +192,27 @@ pub enum CommandError {
     /// No setting has this name.
     #[error("no such setting, try `settings`")]
     UnknownSetting,
-    /// The value of a setting is not a number it could hold.
-    #[error("the value is not a number from 0 to 65535")]
-    NotANumber,
 }
 
-impl Command {
+/// Splits the first word off `text`. The rest starts at the next word.
+fn word(text: &str) -> (&str, &str) {
+    let text = text.trim_ascii_start();
+    let end = text
+        .find(|character: char| character.is_ascii_whitespace())
+        .unwrap_or(text.len());
+    let (word, rest) = text.split_at_checked(end).unwrap_or((text, ""));
+    (word, rest.trim_ascii_start())
+}
+
+impl<'a> Command<'a> {
     /// Answer to `help`.
     pub const HELP: &str = "help               this list
 info               board, memory and uptime
 wifi scan          access points around
 settings           values kept across restarts
 set <key> <value>  change one of them
-settings reset     back to the defaults
+unset <key>        bring one back to its default
+settings reset     erase them all
 reboot             restart the board";
 
     /// Reads one line. A blank line is no command.
@@ -165,8 +220,21 @@ reboot             restart the board";
     /// # Errors
     ///
     /// Fails when the line is not text or names no command.
-    pub fn parse(line: &[u8]) -> Result<Option<Self>, CommandError> {
+    pub fn parse(line: &'a [u8]) -> Result<Option<Self>, CommandError> {
         let line = core::str::from_utf8(line).map_err(|_| CommandError::NotText)?;
+        let setting = |name| Key::from_name(name).ok_or(CommandError::UnknownSetting);
+
+        // A value keeps its spaces, so `set` is not split into words.
+        let (first, rest) = word(line);
+        if first == "set" {
+            let (name, value) = word(rest);
+            return if value.is_empty() {
+                Err(CommandError::Unknown)
+            } else {
+                Ok(Some(Self::Set(setting(name)?, value)))
+            };
+        }
+
         let mut words = line.split_ascii_whitespace();
         let words = [(); 4].map(|()| words.next());
         let command = match words {
@@ -176,10 +244,7 @@ reboot             restart the board";
             [Some("wifi"), Some("scan"), None, _] => Self::WifiScan,
             [Some("settings"), None, ..] => Self::Settings,
             [Some("settings"), Some("reset"), None, _] => Self::SettingsReset,
-            [Some("set"), Some(name), Some(value), None] => Self::Set(
-                Key::from_name(name).ok_or(CommandError::UnknownSetting)?,
-                value.parse().map_err(|_| CommandError::NotANumber)?,
-            ),
+            [Some("unset"), Some(name), None, _] => Self::Unset(setting(name)?),
             [Some("reboot"), None, ..] => Self::Reboot,
             _ => return Err(CommandError::Unknown),
         };
@@ -288,6 +353,10 @@ mod tests {
 
     #[test]
     fn parses_the_setting_commands() {
+        use crate::settings::{NumberKey, TextKey};
+
+        let dwell = Key::Number(NumberKey::WifiDwellMs);
+        let ssid = Key::Text(TextKey::WifiSsid);
         assert_eq!(Command::parse(b"settings"), Ok(Some(Command::Settings)));
         assert_eq!(
             Command::parse(b"settings reset"),
@@ -295,19 +364,53 @@ mod tests {
         );
         assert_eq!(
             Command::parse(b"set wifi.dwell_ms 250"),
-            Ok(Some(Command::Set(Key::WifiDwellMs, 250)))
+            Ok(Some(Command::Set(dwell, "250")))
+        );
+        assert_eq!(
+            Command::parse(b"set  wifi.ssid  Phone of  Ana "),
+            Ok(Some(Command::Set(ssid, "Phone of  Ana ")))
+        );
+        assert_eq!(
+            Command::parse(b"unset wifi.ssid"),
+            Ok(Some(Command::Unset(ssid)))
         );
         assert_eq!(Command::parse(b"reboot"), Ok(Some(Command::Reboot)));
+        for line in [&b"set volume 1"[..], b"unset volume"] {
+            assert_eq!(Command::parse(line), Err(CommandError::UnknownSetting));
+        }
+    }
+
+    #[test]
+    fn hides_secrets_as_they_are_typed() {
+        let echo = |bytes: &[u8]| feed(&mut LineEditor::default(), bytes).1;
+        assert_eq!(echo(b"set wifi.password a b"), "set wifi.password ***");
         assert_eq!(
-            Command::parse(b"set volume 1"),
-            Err(CommandError::UnknownSetting)
+            echo("set wifi.password é1".as_bytes()),
+            "set wifi.password **"
         );
-        for value in ["fast", "-1", "65536"] {
-            let line = std::format!("set wifi.dwell_ms {value}");
-            assert_eq!(
-                Command::parse(line.as_bytes()),
-                Err(CommandError::NotANumber)
-            );
+        // A typo in the name must not show the password.
+        assert_eq!(echo(b"set wifi.pasword ab"), "set wifi.pasword **");
+        assert_eq!(echo(b"set wifi.ssid ab"), "set wifi.ssid ab");
+        assert_eq!(echo(b"settings reset"), "settings reset");
+        // Erasing into the name shows what is typed there again.
+        assert_eq!(
+            echo(b"set wifi.password x\x7f\x7f\x7fd y"),
+            "set wifi.password *<<<d *"
+        );
+    }
+
+    #[test]
+    fn masks_secrets_in_a_line_to_print() {
+        use std::string::ToString;
+
+        for (line, shown) in [
+            ("set wifi.password hunter22", "set wifi.password ********"),
+            ("  set  wifi.password  é b", "  set  wifi.password  ***"),
+            ("set wifi.password", "set wifi.password"),
+            ("set wifi.ssid lab", "set wifi.ssid lab"),
+            ("wifi scan", "wifi scan"),
+        ] {
+            assert_eq!(Masked(line).to_string(), shown);
         }
     }
 
@@ -320,7 +423,8 @@ mod tests {
             b"HELP",
             b"set",
             b"set wifi.dwell_ms",
-            b"set wifi.dwell_ms 1 2",
+            b"unset",
+            b"unset wifi.ssid now",
             b"settings reset now",
             b"reboot now",
         ] {
