@@ -11,11 +11,14 @@ working on the board by the user or in a serial log).
 
 | Task | Status |
 | --- | --- |
-| 0.1 Workspace, boards, limits, Wi-Fi scan, project commands | built |
-| 0.2 First boot on the ESP32-S3: boot report without warnings, then a list of networks | todo, needs the user |
+| 0.1 Workspace, boards, limits, Wi-Fi scan, project commands | verified |
+| 0.2 First boot on the ESP32-S3: boot report without warnings, then a list of networks | verified (2026-12-17) |
+| 0.3 Check the antenna: see an access point next to the board at -50 dBm or better | todo, needs the user |
 
-0.2 proves the toolchain, the memory layout and the radio. Coding can start before it, but no later
-task can become `verified` until 0.2 is.
+**0.3 Antenna.** On the first boot the board heard only 1 of the 7 networks in 2.4 GHz that the
+computer beside it listed, about -86 dBm for the strongest. Put a phone hotspot 30 cm from the board:
+a weak reading there means an antenna problem (a WROOM-1U without antenna, or a blocked one), not a
+firmware one. Do it before judging any radio feature by range.
 
 ## Phase 1: inside the chip (current)
 

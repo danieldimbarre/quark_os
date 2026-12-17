@@ -5,7 +5,7 @@ Bare-metal (`no_std`) Rust firmware for a home-made lab multi-tool, built on
 
 | Board | Module | Status |
 | --- | --- | --- |
-| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Compiles, first boot on hardware pending |
+| `s3-n16r8` | ESP32-S3-WROOM-1 N16R8 | Main target. Boots, PSRAM and Wi-Fi scan checked on hardware |
 | `c5-n16r8` | ESP32-C5-WROOM-1 N16R8 | Compile-checked only, keeps the code portable |
 
 Today the firmware boots, reports the hardware it found and lists nearby Wi-Fi networks every 10
